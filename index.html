@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOMBER STRIKER</title>
+<meta name="claude:search" content="A single-player bowling game for VR headsets (WebXR) and desktop browsers. Roll a purple ball down a wide wooden lane at pins riding a purple conveyor belt from left to right, six throws per set, six sets, with LED rails that change colour and a rainbow show for clearing every pin. Swing and twist the controller to throw and curve, or use the mouse. Includes a pin layout editor and point settings. Similar to Wii Sports bowling and carnival target games.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton+SC&family=Archivo+Black&family=M+PLUS+Rounded+1c:wght@900&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a0f24;--panel:#121a3d;--line:#2b3a78;--acc:#ffd21f;--ink:#eef2ff;--mut:#a3aedb}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;overflow:hidden}
+canvas#gl{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#menu{position:fixed;inset:0;overflow:auto;background:linear-gradient(180deg,rgba(6,10,30,.55),rgba(6,10,30,.92));padding:18px 16px 80px;z-index:5}
+.wrap{max-width:900px;margin:0 auto}
+h1{font:900 clamp(32px,6vw,52px)/1.05 "Arial Black",Impact,system-ui,sans-serif;margin:6px 0 2px;color:var(--acc);text-shadow:0 3px 0 #6a1fb0}
+.sub{color:#d5dbf7;margin:0 0 14px}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+nav button{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 16px;min-height:44px;cursor:pointer}
+nav button[aria-selected=true]{background:var(--acc);color:#1a1200;border-color:var(--acc);font-weight:700}
+section.tab{display:none;background:rgba(18,26,61,.92);border:1px solid var(--line);border-radius:14px;padding:18px}
+section.tab.on{display:block}
+h2{font-size:20px;margin:0 0 10px}
+h3{font-size:16px;margin:14px 0 6px}
+label{display:block;margin:10px 0 4px;color:var(--mut);font-size:14px}
+input[type=text],input[type=number],select{background:#0b1130;border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%;max-width:340px;font-size:16px}
+input[type=range]{width:100%;max-width:340px;min-height:32px}
+input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+.row{display:flex;flex-wrap:wrap;gap:14px 24px}
+.row>div{flex:1 1 240px}
+.big{background:var(--acc);color:#1a1200;border:0;border-radius:12px;padding:14px 22px;font-weight:800;font-size:18px;min-height:52px;cursor:pointer}
+.big.alt{background:#7431c4;color:#fff}
+.big:disabled{opacity:.45;cursor:not-allowed}
+.btn{background:#1f2b66;border:1px solid var(--line);border-radius:8px;padding:8px 14px;min-height:44px;cursor:pointer}
+.btn:hover,.big:hover{filter:brightness(1.1)}
+:focus-visible{outline:3px solid #7fd4ff;outline-offset:2px}
+.note{color:var(--mut);font-size:14px}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left}
+th{color:var(--mut);font-weight:600;font-size:14px}
+#editor{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}
+.card{background:#0e1536;border:1px solid var(--line);border-radius:12px;padding:12px}
+.card header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.oct{margin:10px auto;padding:14px 8px;max-width:256px;background:#c9803f;clip-path:polygon(14% 0,86% 0,100% 14%,100% 86%,86% 100%,14% 100%,0 86%,0 14%)}
+.oct div{display:flex;justify-content:center;gap:6px;margin:3px 0}
+.spot{width:32px;height:32px;padding:0;border-radius:50%;border:2px solid rgba(60,25,5,.45);background:rgba(60,25,5,.18);cursor:pointer}
+.sw{display:inline-block;width:18px;height:18px;border-radius:50%;border:2px solid #fff5;vertical-align:-4px;margin-right:6px}
+.btn[aria-pressed=true]{outline:3px solid var(--acc)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<div id="menu">
+ <div class="wrap">
+  <h1>BOMBER STRIKER</h1>
+  <p class="sub">流れてくるピンを、6つの立ち位置から投げて倒すボウリングゲーム</p>
+  <nav id="tabs">
+   <button data-tab="play" aria-selected="true">プレイ</button>
+   <button data-tab="layout">ピンの配置</button>
+   <button data-tab="points">ポイント</button>
+   <button data-tab="controls">操作設定</button>
+   <button data-tab="scores">ハイスコア</button>
+   <button data-tab="help">遊び方</button>
+  </nav>
+
+  <section class="tab on" id="tab-play">
+   <div class="row">
+    <div><label for="pName">プレイヤー名</label><input type="text" id="pName" maxlength="12"></div>
+    <div><label for="pCourse">モード</label><select id="pCourse"><option value="normal">ノーマル（白・赤ピン）</option><option value="special">スペシャル（青50・金100ピンも出る）</option><option value="custom">カスタム（自分で決めた配置）</option></select></div>
+   </div>
+   <p id="pBest" class="note"></p>
+   <div class="row" style="margin-top:14px;align-items:center">
+    <div style="flex:0 0 auto"><button class="big" id="btnVR" disabled>VRで遊ぶ</button></div>
+    <div style="flex:0 0 auto"><button class="big alt" id="btnDesk">PCで遊ぶ（マウス）</button></div>
+   </div>
+   <p id="vrStatus" class="note"></p>
+  </section>
+
+  <section class="tab" id="tab-layout">
+   <h2>ピンの配置</h2>
+   <p class="note">ここで作った配置は、モードを「カスタム」にすると使われます。ピンを選んでマスをタップしてください（下の列がプレイヤー側）。</p>
+   <div id="palette" class="row" style="gap:8px"></div>
+   <label style="color:inherit"><input type="checkbox" id="eMirror" checked> 左右対称に置く</label>
+   <div class="row" style="gap:8px;margin:10px 0">
+    <button class="btn" id="eRndN">全セットをランダム（白・赤）</button>
+    <button class="btn" id="eRndS">全セットをランダム（青・金も）</button>
+    <button class="btn" id="ePlay">この配置をPCで遊ぶ</button>
+   </div>
+   <div id="editor"></div>
+  </section>
+
+  <section class="tab" id="tab-points">
+   <h2>ポイント</h2>
+   <div class="row" id="ptRow">
+    <div><label for="ptW">白ピン</label><input type="number" id="ptW" min="0" max="9999"></div>
+    <div><label for="ptR">赤ピン</label><input type="number" id="ptR" min="0" max="9999"></div>
+    <div><label for="ptB">青ピン</label><input type="number" id="ptB" min="0" max="9999"></div>
+    <div><label for="ptG">金ピン</label><input type="number" id="ptG" min="0" max="9999"></div>
+    <div><label for="ptP">パーフェクトボーナス</label><input type="number" id="ptP" min="0" max="9999"></div>
+   </div>
+   <p class="note">青ピンと金ピンに描かれる数字も、ここで決めたポイントに変わります。ポイントを変えると、前の記録とは単純に比べられなくなります。</p>
+   <button class="btn" id="ptReset">初期値に戻す</button>
+  </section>
+
+  <section class="tab" id="tab-controls">
+   <h2>操作設定</h2>
+   <h3>VR</h3>
+   <div class="row">
+    <div><label for="cHand">投げる手</label><select id="cHand"><option value="right">右手</option><option value="left">左手</option></select></div>
+    <div><label for="cBtn">ボールを持つボタン</label><select id="cBtn"><option value="trigger">後ろのボタン（人差し指のトリガー）</option><option value="grip">側面のボタン（グリップ）</option><option value="both">どちらでも</option></select></div>
+    <div><label for="cPower">球速の倍率：<b id="cPowerV"></b></label><input type="range" id="cPower" min="1" max="3.5" step="0.1"></div>
+    <div><label for="cCurve">カーブのかかりやすさ：<b id="cCurveV"></b></label><input type="range" id="cCurve" min="0" max="2" step="0.1"></div>
+   </div>
+   <h3>PC</h3>
+   <div class="row">
+    <div><label for="cGuide">軌道ガイド</label><select id="cGuide"><option value="short">短い</option><option value="long">長い</option><option value="none">なし</option></select></div>
+   </div>
+   <label><input type="checkbox" id="cSound"> 効果音</label>
+   <label><input type="checkbox" id="cBgm"> BGM</label>
+  </section>
+
+  <section class="tab" id="tab-scores">
+   <h2>ハイスコア</h2>
+   <div class="row"><div><label for="sCourse">モード</label><select id="sCourse"><option value="normal">ノーマル</option><option value="special">スペシャル</option><option value="custom">カスタム</option></select></div></div>
+   <div style="overflow-x:auto;margin-top:10px"><table><thead><tr><th>順位</th><th>名前</th><th class="n">スコア</th><th class="n">PERFECT</th><th>日付</th></tr></thead><tbody id="sBody"></tbody></table></div>
+   <p><button class="btn" id="sReset">このモードの記録を消す</button></p>
+  </section>
+
+  <section class="tab" id="tab-help">
+   <h2>遊び方</h2>
+   <p>左の壁からピンの乗った台が出てきて、15秒かけて右の壁へ流れていきます。1セットに投げられるのは6球まで。1球投げるごとに、立ち位置がレーンの左端から右端へ1つずつ横に移動します。全6セットの合計点を競います。</p>
+   <p>1stセットは3〜5本で始まり、だんだん増えていきます。最後のセットは色付きのピンだけです。</p>
+   <p>赤ピン <b>20 PTS</b>、白ピン <b>0 PTS</b>。そのセットのピンをすべて倒すと <b>PERFECT +50 PTS</b>。スペシャルでは青ピン <b>50 PTS</b> と金ピン <b>100 PTS</b> が加わります（点数は「ポイント」で変更できます）。</p>
+   <h3>VR</h3>
+   <p>コントローラーの<b>後ろのボタン（人差し指のトリガー）</b>を押してボールを持ち、腕を前へ振りながら離すと投球。速く振るほど速く転がります。離す瞬間に手首を左へひねれば左、右へひねれば右に曲がります。<br>左コントローラーのメニューボタン：メニュー画面に戻る（ピンの配置や設定もここから） ／ A / X：タイトルと結果画面でモード切り替え ／ B / Y 長押し：VRを終了</p>
+   <h3>PC</h3>
+   <p>マウスで狙い、押している間パワーが上下し、離すと投球。押している間もマウスで投げる方向を変えられます。離す瞬間にマウスを左右に払うと、払った方向へ曲がります。Esc でメニューに戻ります。</p>
+   <h3>VRで起動するには</h3>
+   <p class="note">Meta Quest のブラウザでこのページを開き「VRで遊ぶ」を押します。ボタンが押せない場合は、ページを埋め込み表示ではなく単独で開くか、HTMLファイルをHTTPSのサーバー（GitHub Pages など）に置いて開いてください。周りに人や物がない場所で、ストラップを付けて遊んでください。</p>
+  </section>
+ </div>
+</div>
+
+<style>
+#back{position:fixed;right:16px;bottom:16px;z-index:4;display:none;background:rgba(18,26,61,.85)}
+#hudL,#hudR,#hudMap{position:fixed;display:none;z-index:3;pointer-events:none}
+#hudL{left:10px;top:8px;width:min(480px,calc(100vw - 20px))}
+#hudR{right:12px;top:10px;width:min(250px,42vw)}
+#hudMap{left:12px;bottom:12px;width:min(190px,34vw)}
+#gauge{position:fixed;left:18px;top:max(110px,16vh);width:76px;height:min(270px,calc(100vh - 360px));display:none;z-index:3;pointer-events:none}
+#gauge text{font:900 16px "Arial Black",sans-serif;fill:#fff}
+#hint{position:fixed;left:112px;right:112px;top:18px;text-align:center;font-size:14px;color:#fff;display:none;z-index:3;text-shadow:0 1px 3px #000;pointer-events:none}
+@media(max-width:700px){#gauge{left:auto;right:10px;top:auto;bottom:136px;width:48px;height:24vh}#hudR{top:60px;width:46vw}#back{right:12px;bottom:74px}}
+#curveBox{position:fixed;right:16px;bottom:14px;width:190px;margin:0;padding:6px 14px 2px;display:none;z-index:4;text-align:center;color:#fff;background:rgba(10,6,30,.72);border-radius:12px}
+@media(max-width:700px){#curveBox{right:12px;width:150px}}
+#hint span{display:inline-block;background:rgba(10,6,30,.72);border-radius:12px;padding:6px 14px}
+</style>
+<button class="btn" id="back">メニュー</button>
+<canvas id="hudL"></canvas><canvas id="hudR"></canvas><canvas id="hudMap"></canvas>
+<svg id="gauge" viewBox="0 0 84 300" preserveAspectRatio="none" aria-label="投球の強さ">
+ <defs><clipPath id="gclip"><polygon points="30,272 54,272 82,10 2,10"/></clipPath>
+  <linearGradient id="gg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#4ade80"/><stop offset=".55" stop-color="#facc15"/><stop offset="1" stop-color="#ef4444"/></linearGradient></defs>
+ <polygon points="30,272 54,272 82,10 2,10" fill="rgba(0,0,0,.45)"/>
+ <rect id="gfill" x="0" y="272" width="84" height="0" fill="url(#gg)" clip-path="url(#gclip)"/>
+ <polygon points="30,272 54,272 82,10 2,10" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+ <text x="42" y="294" text-anchor="middle">POWER</text>
+</svg>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","cannon-es":"https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import * as CANNON from 'cannon-es';
+
+/* ================= 定数（単位はメートル・秒・kg） ================= */
+const DEG = Math.PI / 180;
+const LANE_W = 6, LANE_L = 15, HALF = LANE_W / 2;             // レーン 横6m × 縦15m
+const RAIL_H = 0.25, RAIL_W = 0.15, LED_H = 0.065;            // 左右の紫ブロック
+const STAND = 1.5, STAND_CUT = 0.22, STAND_T = 0.03, STAND_Y = 0.034;          // ピンの台（角を落とした8角形）
+const BELT_TOP = -0.006, BELT_VW = 1.275, BELT_Z0 = -LANE_L, BELT_W = 1.7, BELT_Z = BELT_Z0 - BELT_W / 2;
+const PIT_Z0 = BELT_Z0 - BELT_W, PIT_Z1 = -LANE_L - 3, PIT_Y = -0.5;  // ベルト奥の穴
+const WALL_X = 3.2, WALL_T = 0.2, WALL_H = 5.2;
+const PIN_H = 0.381, PIN_M = 1.53, PIN_COM = 0.147, HOLE_H = STAND_Y + PIN_H + 0.10, PIN_Y = STAND_Y + PIN_COM + 0.0005;
+const BALL_R = 0.1085, BALL_M = 40; // 重量感を出すため、当たり計算上はピンよりずっと重くする
+const PIN_VMAX = 5.5;
+const START_X = -(WALL_X + STAND / 2 + 0.15), END_X = -START_X, TRAVEL = 15;
+const BELT_V = (END_X - START_X) / TRAVEL;
+const SETS = 6, THROWS = 6, PTS0 = { W: 0, R: 20, B: 50, G: 100, P: 50 };
+const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
+const SET_COL = ['#ff1414', '#ffd000', '#12e038', '#00d0ff', '#0014ff', '#a020ff']; // 赤 黄 緑 水色 青 紫
+const COURSES = { normal: 'ノーマル', special: 'スペシャル', custom: 'カスタム' };
+const VMIN = 5, VMAX = 13, FLOW = 1 / 120;
+const standX = i => -2.5 + i;                                  // 投球位置：1mレーンごとの中央
+// 33か所の置き場所：手前から 5,6,5,6,5,6 本
+const SPOTS = [];
+for (let r = 0; r < 6; r++) { const n = r % 2 ? 6 : 5; for (let c = 0; c < n; c++) SPOTS.push({ x: (c - (n - 1) / 2) * 0.22, z: 0.525 - r * 0.21, r, c, n }); }
+const mirror = i => { const s = SPOTS[i]; return i - s.c + (s.n - 1 - s.c); }; // 左右対称の位置
+
+/* ================= 保存 ================= */
+const KEY = 'pcb1_';
+const lsGet = (k, d) => { try { const v = localStorage.getItem(KEY + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) {} };
+const settings = { name: 'PLAYER', course: 'normal', hand: 'right', btn: 'trigger', power: 1.9, curve: 1, guide: 'short', sound: true, bgm: true, ...lsGet('settings', {}) };
+settings.pts = { ...PTS0, ...(settings.pts || {}) };
+if (!settings.v3) { settings.btn = 'trigger'; settings.v3 = 1; } // 投げるボタンを後ろのトリガーに変更
+if (!COURSES[settings.course]) settings.course = 'normal';
+const saveSettings = () => lsSet('settings', settings);
+const getScores = c => { const l = lsGet('hs_' + c, []); return Array.isArray(l) ? l : []; };
+function addScore(c, entry) { const l = getScores(c); l.push(entry); l.sort((a, b) => b.score - a.score); const top = l.slice(0, 10); lsSet('hs_' + c, top); return top.indexOf(entry) + 1; }
+
+/* ================= ピン配置（左右対称のランダム） =================
+   配置は33文字の文字列： . なし / W 白 / R 赤 / B 青 / G 金。並びは SPOTS と同じ（手前の列から） */
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const COUNT = [[3, 5], [5, 7], [7, 10], [9, 13], [11, 16], [14, 20]]; // セットごとの本数の幅
+function pinCounts() { // だんだん増える（または同じ）
+  let prev = 0; const out = COUNT.map(([a, b]) => prev = Math.max(prev, rnd(a, b)));
+  const r = Math.random(); if (r < 0.01) out[5] = 33; else if (r < 0.03) out[5] = rnd(21, 32); // ごくまれに大量・全部埋まる
+  return out;
+}
+function makeLayout(set, n, special) {
+  const singles = [], pairs = [];
+  SPOTS.forEach((s, i) => { const m = mirror(i); if (m === i) singles.push([i]); else if (i < m) pairs.push([i, m]); });
+  shuffle(singles); shuffle(pairs);
+  let ns = n % 2 ? (n > 30 || Math.random() < 0.25 ? 3 : 1) : (set === 0 || Math.random() < 0.4 ? 2 : 0);
+  if (n > 30 && n % 2 === 0) ns = 2;
+  ns = Math.min(ns, n);
+  const units = shuffle([...singles.slice(0, ns), ...pairs.slice(0, (n - ns) / 2)]), t = Array(SPOTS.length).fill('.');
+  const quota = { G: 0, B: 0, R: 1 };
+  if (set) quota.R = Math.round(n * [0, 0.3, 0.38, 0.45, 0.55, 1][set]);
+  if (special && set) { quota.G = [0, 0, 1, 1, 2, 3][set]; quota.B = [0, 2, 2, 3, 4, 5][set]; if (set < 5) quota.R = Math.max(1, quota.R - quota.G - quota.B); }
+  units.sort((a, b) => a.length - b.length); // 1本だけの色は中央に置けるように
+  for (const k of ['G', 'B', 'R']) for (const u of units) if (t[u[0]] === '.' && u.length <= quota[k]) { u.forEach(i => t[i] = k); quota[k] -= u.length; }
+  for (const u of units) if (t[u[0]] === '.') u.forEach(i => t[i] = set === 5 ? 'R' : 'W'); // 最後のセットは色付きだけ
+  return t.join('');
+}
+const randomCourse = special => pinCounts().map((n, i) => makeLayout(i, n, special));
+const validLayout = l => typeof l === 'string' && l.length === SPOTS.length && /^[.WRBG]*$/.test(l);
+const custom = (() => { const l = lsGet('custom', null); if (Array.isArray(l) && l.length === SETS && l.every(validLayout)) return l; const c = randomCourse(true); lsSet('custom', c); return c; })();
+const saveCustom = () => lsSet('custom', custom);
+const courseLayouts = c => c === 'custom' ? custom.slice() : randomCourse(c === 'special');
+
+/* ================= サウンド ================= */
+let actx = null, verb = null, sfx = null, bgmBus = null, master = null, noiseBuf = null, rollGain = null;
+function initAudio() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  try {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    master = actx.createGain(); master.gain.value = 0.55; master.connect(actx.destination);
+    noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = actx.createBufferSource(), f = actx.createBiquadFilter(); rollGain = actx.createGain();
+    s.buffer = noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 120; rollGain.gain.value = 0;
+    s.connect(f); f.connect(rollGain); rollGain.connect(master); s.start();
+    // ボウリング場らしい響き（短いリバーブ）
+    const len = actx.sampleRate * 1.3, ir = actx.createBuffer(2, len, actx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3.2; }
+    verb = actx.createConvolver(); verb.buffer = ir; const vg = actx.createGain(); vg.gain.value = 0.32; verb.connect(vg); vg.connect(master);
+    sfx = actx.createGain(); sfx.gain.value = 1; sfx.connect(master); sfx.connect(verb);
+    bgmBus = actx.createGain(); bgmBus.gain.value = 0; bgmBus.connect(master);
+  } catch (e) { actx = null; }
+}
+function tone(f, dur, type = 'sine', vol = 0.2, when = 0, slide = null) {
+  if (!actx || !settings.sound) return;
+  const t = actx.currentTime + when, o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur, vol, freq) {
+  if (!actx || !settings.sound) return;
+  const t = actx.currentTime, s = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+  s.buffer = noiseBuf; f.type = 'bandpass'; f.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dur);
+}
+let lastClack = 0, lastThud = 0;
+// 木のピンの「カコーン」：中空の木が鳴る、音程の変わらない複数の響き＋打った瞬間のカチッ
+function pinRing(vol, when = 0, pitch = 1) {
+  if (!actx || !settings.sound || vol < 0.02) return;
+  const t = actx.currentTime + when, f = 1050 * pitch;
+  for (const [m, a, d] of [[1, 0.55, 0.22], [2.32, 0.32, 0.13], [3.95, 0.2, 0.08], [6.1, 0.1, 0.05]]) {
+    const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f * m * (1 + (Math.random() - 0.5) * 0.02);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * a, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0005, t + d);
+    o.connect(g); g.connect(sfx); o.start(t); o.stop(t + d + 0.02);
+  }
+  const n = actx.createBufferSource(), hp = actx.createBiquadFilter(), g = actx.createGain(); n.buffer = noiseBuf; hp.type = 'highpass'; hp.frequency.value = 2500;
+  g.gain.setValueAtTime(vol * 0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03); n.connect(hp); hp.connect(g); g.connect(sfx); n.start(t, Math.random() * 0.8); n.stop(t + 0.04);
+}
+function crashNoise(vol, dur) { // 「ガシャーン」の広がる響き
+  if (!actx || !settings.sound) return;
+  const t = actx.currentTime, n = actx.createBufferSource(), hp = actx.createBiquadFilter(), pk = actx.createBiquadFilter(), g = actx.createGain(); n.buffer = noiseBuf;
+  hp.type = 'highpass'; hp.frequency.value = 900; pk.type = 'peaking'; pk.frequency.value = 2400; pk.gain.value = 8; pk.Q.value = 1.2;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  n.connect(hp); hp.connect(pk); pk.connect(g); g.connect(sfx); n.start(t, Math.random() * 0.3); n.stop(t + dur + 0.02);
+}
+function knock(vol, peaks, dur) { // 床に当たる低い音
+  if (!actx || !settings.sound || vol < 0.02) return;
+  const t = actx.currentTime, src = actx.createBufferSource(), g = actx.createGain(); src.buffer = noiseBuf;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.min(1.2, vol), t + 0.002); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  for (const [f, q] of peaks) { const bp = actx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q; const k = actx.createGain(); k.gain.value = q * 0.55; src.connect(bp); bp.connect(k); k.connect(g); }
+  g.connect(sfx); src.start(t, Math.random() * 0.8); src.stop(t + dur + 0.02);
+}
+const SFX = {
+  drop() { tone(78, 0.32, 'sine', 1.1, 0, 32); tone(150, 0.08, 'triangle', 0.35, 0, 60); noise(0.09, 0.4, 260); },
+  hit(v) { // ボールがピンに当たった瞬間：重い一撃＋ピンがはじけるガシャーン
+    if (!actx || !settings.sound) return;
+    tone(95, 0.2, 'sine', 1.0 * v, 0, 55); crashNoise(0.55 * v, 0.5 + 0.3 * v);
+    const n = 4 + Math.round(8 * v); for (let i = 0; i < n; i++) pinRing((0.25 + Math.random() * 0.35) * v, Math.random() ** 1.6 * 0.38, 0.8 + Math.random() * 0.5);
+  },
+  clack(v) { // ピン同士：明るい「カコーン」
+    const n = performance.now(); if (n - lastClack < 22) return; lastClack = n; pinRing(0.55 * v, 0, 0.82 + Math.random() * 0.45);
+  },
+  thud(v) { const n = performance.now(); if (n - lastThud < 30) return; lastThud = n; knock(0.6 * v, [[210, 5], [520, 6]], 0.09); },
+  shuin(big) { // 得点が入る「シュイン」
+    if (!actx || !settings.sound) return; const t = actx.currentTime;
+    const n = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain(); n.buffer = noiseBuf; bp.type = 'bandpass'; bp.Q.value = 3;
+    bp.frequency.setValueAtTime(700, t); bp.frequency.exponentialRampToValueAtTime(7000, t + 0.22); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    n.connect(bp); bp.connect(g); g.connect(sfx); n.start(t); n.stop(t + 0.34);
+    const o = actx.createOscillator(), og = actx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(620, t); o.frequency.exponentialRampToValueAtTime(2500, t + 0.16);
+    og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(0.22, t + 0.05); og.gain.exponentialRampToValueAtTime(0.001, t + 0.26); o.connect(og); og.connect(sfx); o.start(t); o.stop(t + 0.28);
+    (big ? [2093, 2637, 3136, 4186] : [2637, 3520]).forEach((f, i) => tone(f, 0.22, 'sine', 0.08, 0.14 + i * 0.045));
+  },
+  appear() { // ピンが出てくる「シュイーン」：高い風切り音が上がっていき、キラッと抜ける
+    if (!actx || !settings.sound) return; const t = actx.currentTime;
+    const n = actx.createBufferSource(), hp = actx.createBiquadFilter(), bp = actx.createBiquadFilter(), ng = actx.createGain(); n.buffer = noiseBuf;
+    hp.type = 'highpass'; hp.frequency.value = 1500; bp.type = 'bandpass'; bp.Q.value = 6;
+    bp.frequency.setValueAtTime(2200, t); bp.frequency.exponentialRampToValueAtTime(11000, t + 0.7);
+    ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.9, t + 0.35); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+    n.connect(hp); hp.connect(bp); bp.connect(ng); ng.connect(sfx); n.start(t); n.stop(t + 0.95);
+    const o = actx.createOscillator(), g = actx.createGain(), lfo = actx.createOscillator(), lg = actx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(1100, t); o.frequency.exponentialRampToValueAtTime(3400, t + 0.65); lfo.frequency.value = 9; lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.09, t + 0.3); g.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+    o.connect(g); g.connect(sfx); o.start(t); lfo.start(t); o.stop(t + 0.85); lfo.stop(t + 0.85);
+    [2637, 3520, 4186].forEach((f, i) => tone(f, 0.35, 'sine', 0.06, 0.6 + i * 0.05));
+  },
+  perfect() { // 派手なファンファーレ：駆け上がり＋和音＋シンバル＋キラキラ
+    if (!actx || !settings.sound) return; const t = actx.currentTime;
+    [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f, 0.22, 'square', 0.09, i * 0.05));
+    for (const [f, ty] of [[523, 'sawtooth'], [659, 'sawtooth'], [784, 'square'], [1047, 'square'], [261, 'triangle']]) {
+      const o = actx.createOscillator(), g = actx.createGain(), lf = actx.createOscillator(), lg = actx.createGain(), at = t + 0.36;
+      o.type = ty; o.frequency.value = f; lf.frequency.value = 6; lg.gain.value = f * 0.008; lf.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(ty === 'triangle' ? 0.3 : 0.07, at + 0.02); g.gain.setValueAtTime(ty === 'triangle' ? 0.3 : 0.07, at + 0.7); g.gain.exponentialRampToValueAtTime(0.001, at + 1.3);
+      o.connect(g); g.connect(sfx); o.start(at); lf.start(at); o.stop(at + 1.35); lf.stop(at + 1.35);
+    }
+    const n = actx.createBufferSource(), hp = actx.createBiquadFilter(), ng = actx.createGain(); n.buffer = noiseBuf; n.loop = true; hp.type = 'highpass'; hp.frequency.value = 5500;
+    ng.gain.setValueAtTime(0.0001, t + 0.34); ng.gain.exponentialRampToValueAtTime(0.5, t + 0.36); ng.gain.exponentialRampToValueAtTime(0.001, t + 1.6);
+    n.connect(hp); hp.connect(ng); ng.connect(sfx); n.start(t + 0.34); n.stop(t + 1.65);
+    tone(65, 0.4, 'sine', 0.9, 0.34, 40);
+    for (let i = 0; i < 14; i++) tone(2600 + Math.random() * 3000, 0.18, 'sine', 0.05, 0.4 + Math.random() * 1.0);
+  },
+  beep(hi) { tone(hi ? 1320 : 760, hi ? 0.35 : 0.14, 'square', 0.14); },
+  end() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.4, 'triangle', 0.2, i * 0.14)); },
+  slide() { noise(0.45, 0.07, 500); }
+};
+
+/* ================= BGM：ピンが出てから消えるまでの1フレーズ（8小節・約14秒）。セットごとに流す ================= */
+const BGM = { on: false, timer: 0, next: 0, step: 0 };
+const BPM = 137, ST = 60 / BPM / 2; // 8分音符の長さ
+const CHORDS = [[48, 52, 55, 60], [43, 47, 50, 55], [45, 48, 52, 57], [41, 45, 48, 53]]; // C G Am F
+const MEL = [[72, 0, 76, 79, 77, 76, 74, 72], [74, 0, 71, 74, 79, 0, 77, 74], [76, 0, 72, 76, 81, 79, 76, 72], [77, 76, 74, 72, 74, 0, 0, 0],
+             [72, 0, 76, 79, 84, 0, 83, 79], [81, 0, 79, 77, 74, 0, 71, 74], [76, 77, 79, 81, 79, 76, 72, 76], [72, 0, 0, 0, 0, 0, 0, 0]];
+const PHRASE = 64;
+const mf = m => 440 * 2 ** ((m - 69) / 12);
+function bnote(m, t, dur, type, vol, filt) {
+  const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.value = mf(m);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+  if (filt) { const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filt; o.connect(f); f.connect(g); } else o.connect(g);
+  g.connect(bgmBus); o.start(t); o.stop(t + dur + 0.02);
+}
+function bdrum(kind, t) {
+  if (kind === 'k') { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12); g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18); o.connect(g); g.connect(bgmBus); o.start(t); o.stop(t + 0.2); return; }
+  const n = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(); n.buffer = noiseBuf; f.type = kind === 's' ? 'bandpass' : 'highpass'; f.frequency.value = kind === 's' ? 1800 : 7000;
+  const d = kind === 's' ? 0.16 : 0.04, v = kind === 's' ? 0.6 : 0.18; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+  n.connect(f); f.connect(g); g.connect(bgmBus); n.start(t, Math.random() * 0.5); n.stop(t + d + 0.01);
+}
+function bgmTick() {
+  if (!actx || !BGM.on) return;
+  while (BGM.next < actx.currentTime + 0.15) {
+    if (BGM.step >= PHRASE) { BGM.on = false; clearInterval(BGM.timer); return; }
+    const t = BGM.next, i = BGM.step, bar = Math.floor(i / 8) % 8, k = i % 8, ch = CHORDS[bar % 4];
+    if (bar === 7) { // 終わり：主和音を伸ばして締める
+      if (k === 0) { bdrum('k', t); bdrum('s', t); bnote(36, t, ST * 6, 'triangle', 0.32); for (const m of [60, 64, 67]) bnote(m + 12, t, ST * 6, 'sawtooth', 0.04, 2200); bnote(72, t, ST * 6, 'square', 0.06, 3800); }
+      BGM.next += ST; BGM.step++; continue;
+    }
+    if (k % 2 === 0) bdrum('k', t); if (k === 2 || k === 6) bdrum('s', t); bdrum('h', t);
+    bnote(ch[0] - 12 + (k % 2 ? 12 : 0), t, ST * 0.9, 'triangle', 0.3);                       // ベース
+    if (k % 2 === 1) for (const m of ch.slice(1)) bnote(m + 12, t, ST * 0.7, 'sawtooth', 0.035, 2200); // 裏打ちのコード
+    const m = MEL[bar][k]; if (m) bnote(m, t, ST * 1.6, 'square', 0.055, 3800);              // メロディ
+    BGM.next += ST; BGM.step++;
+  }
+}
+function bgmStart(delay = 0.1) {
+  if (!actx || !bgmBus) return; BGM.step = 0; BGM.next = actx.currentTime + delay; BGM.on = true;
+  bgmBus.gain.cancelScheduledValues(actx.currentTime); bgmBus.gain.setTargetAtTime(settings.bgm ? 0.5 : 0, actx.currentTime, 0.1);
+  clearInterval(BGM.timer); BGM.timer = setInterval(bgmTick, 40); bgmTick();
+}
+function bgmStop() {
+  if (!actx || !bgmBus) return; bgmBus.gain.setTargetAtTime(0, actx.currentTime, 0.25);
+  BGM.on = false; clearInterval(BGM.timer);
+}
+function pulse(src, a, ms) { try { const h = src && src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0]; if (h && h.pulse) h.pulse(a, ms); } catch (e) {} }
+
+/* ================= three.js ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.domElement.id = 'gl';
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0d0820');
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 60);
+const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
+(function () { // 反射用の簡易環境マップ
+  const pm = new THREE.PMREMGenerator(renderer), env = new THREE.Scene();
+  const add = (c, x, y, z, sx, sy, sz, side) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshBasicMaterial({ color: c, side: side || THREE.FrontSide })); m.position.set(x, y, z); env.add(m); };
+  add('#3a2a66', 0, 0, 0, 20, 10, 20, THREE.BackSide);
+  add('#ffffff', 0, 4.8, 0, 12, 0.2, 3); add('#ffffff', 0, 4.8, 6, 12, 0.2, 1.5); add('#c08bff', -9.5, 2, 0, 0.2, 2, 12); add('#c08bff', 9.5, 2, 0, 0.2, 2, 12);
+  scene.environment = pm.fromScene(env, 0.02).texture;
+  scene.environmentIntensity = 0.75;
+})();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a4a80, 1.0));
+const sun = new THREE.DirectionalLight(0xfff4e6, 2.1);
+sun.position.set(2.2, 11, -4); sun.target.position.set(0, 0, -8.5);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); // VRでは1024に下げる
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 11, bottom: -11, near: 1, far: 24 });
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.01;
+scene.add(sun, sun.target);
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
+}
+const FONT = (s, w = 800) => `${w} ${s}px "Noto Sans JP","Hiragino Kaku Gothic ProN",system-ui,sans-serif`;
+const NUMFONT = s => `900 ${s}px "Arial Black",Impact,system-ui,sans-serif`;
+const ROUND = s => `900 ${s}px "M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Arial Rounded MT Bold",sans-serif`;
+// ホログラム風の素材：見る角度と位置で虹色がゆらぐ金属
+function holo(color, o = {}) {
+  const m = new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness: 0.28, ...o });
+  m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHp = (modelMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHp;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float hT = dot(normal, normalize(vViewPosition)) * 1.6 + vHp.x * 1.1 + vHp.z * 0.8 + vHp.y * 5.0;
+      vec3 hC = 0.5 + 0.5 * cos(6.2832 * (hT + vec3(0.0, 0.33, 0.67)));
+      totalEmissiveRadiance += diffuse * 0.28 + mix(diffuse, hC, 0.62) * 0.42;`);
+  };
+  return m;
+}
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...o });
+function box(w, h, d, x, y, z, mat, shadow = true) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.receiveShadow = shadow; scene.add(m); return m; }
+
+/* --- フローリング（オレンジ寄りの木目。1枚 = 横2m × 縦4m） --- */
+const woodTex = canvasTex(1024, 2048, (g, w, h) => {
+  const bw = 32;
+  for (let x = 0; x < w; x += bw) {
+    let y = -Math.random() * 700;
+    while (y < h) {
+      const len = 500 + Math.random() * 700, hue = 24 + Math.random() * 7, sat = 54 + Math.random() * 12, li = 54 + Math.random() * 11;
+      g.fillStyle = `hsl(${hue},${sat}%,${li}%)`; g.fillRect(x, y, bw, len);
+      g.save(); g.beginPath(); g.rect(x, y, bw, len); g.clip();
+      for (let k = 0; k < 9; k++) { // 木目
+        const gx = x + Math.random() * bw, a = 0.05 + Math.random() * 0.13;
+        g.strokeStyle = Math.random() < 0.7 ? `rgba(122,52,8,${a})` : `rgba(255,214,150,${a})`; g.lineWidth = 0.8 + Math.random() * 2;
+        g.beginPath(); g.moveTo(gx, y); g.bezierCurveTo(gx + (Math.random() - 0.5) * 14, y + len * 0.33, gx + (Math.random() - 0.5) * 14, y + len * 0.66, gx + (Math.random() - 0.5) * 6, y + len); g.stroke();
+      }
+      g.restore();
+      g.fillStyle = 'rgba(90,38,6,.55)'; g.fillRect(x, y, bw, 2);
+      y += len;
+    }
+    g.fillStyle = 'rgba(90,38,6,.42)'; g.fillRect(x, 0, 1.5, h);
+  }
+});
+woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
+const woodFor = (w, l) => { const t = woodTex.clone(); t.repeat.set(w / 2, l / 4); t.needsUpdate = true; return t; };
+const woodMat = t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.32, metalness: 0 });
+const APP = 3.4; // 助走エリア
+const LIP = (BELT_W - BELT_VW) / 2, laneLen = LANE_L + APP + LIP; // 細いベルトの手前まで床を伸ばす
+const lane = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W + RAIL_W * 2, laneLen), woodMat(woodFor(LANE_W + RAIL_W * 2, laneLen)));
+lane.rotation.x = -Math.PI / 2; lane.position.set(0, 0, APP - laneLen / 2); lane.receiveShadow = true; scene.add(lane);
+box(LANE_W + 0.3, 0.6, 0.04, 0, -0.302, -LANE_L - LIP + 0.02, std('#8a4312'));
+const onFloor = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+function floorLine(w, l, x, z, mat) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.002, z); m.receiveShadow = true; scene.add(m); return m; }
+const silver = holo('#d9dee8', onFloor);
+for (let x = -2; x <= 2; x++) floorLine(0.034, LANE_L, x, -LANE_L / 2, silver); // 1mごとの線：銀色のホログラム
+{ // 各レーン中央の三角形：縦につぶした形を等間隔に6つ
+  const w = 0.14, l = 0.09, p = [];
+  for (let i = 0; i < 6; i++) for (let k = 0; k < 6; k++) { const x = standX(i), z = -LANE_L * (k + 0.5) / 6; p.push(x - w / 2, 0.003, z + l / 2, x + w / 2, 0.003, z + l / 2, x, 0.003, z - l / 2); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, std('#b03c12', { roughness: 0.4, ...onFloor })); m.receiveShadow = true; scene.add(m);
+}
+floorLine(LANE_W, 0.05, 0, 0, std('#2a1206', onFloor));                                           // ファウルライン
+
+/* --- まわりの会場 --- */
+const carpet = std('#24123f', { roughness: 0.95 });
+box(6, 0.1, LANE_L + 8, -(HALF + RAIL_W + 3), -0.06, -LANE_L / 2 + 4 + 0.15, carpet); box(6, 0.1, LANE_L + 8, HALF + RAIL_W + 3, -0.06, -LANE_L / 2 + 4 + 0.15, carpet);
+box(6.4, 0.1, 4.7, 0, -0.06, APP + 2.35, carpet);
+const outer = std('#2c1650', { roughness: 0.9 });
+for (const s of [-9, 9]) box(0.2, 6, LANE_L + 9, s, 2.6, (8.2 - LANE_L - 0.8) / 2, outer); box(18, 6, 0.2, 0, 2.6, 8, outer);
+box(18, 0.2, LANE_L + 11.5, 0, 5.3, (8.2 - LANE_L - 3.3) / 2, std('#5a3a8e', { roughness: 1 }), false);
+const lampMat = new THREE.MeshBasicMaterial({ color: '#fff3dc' });
+for (const z of [3, -1, -5, -9, -13.4]) for (const x of [-4.2, 0, 4.2]) box(1.8, 0.05, 0.3, x, 5.17, z, lampMat, false);
+const neon = (c, x, y, z, sx, sy, sz) => box(sx, sy, sz, x, y, z, new THREE.MeshBasicMaterial({ color: c, toneMapped: false }), false);
+for (const s of [-1, 1]) { neon('#b46bff', s * 8.86, 1.2, -3.4, 0.05, 0.06, 22.8); neon('#c8ff4a', s * 8.86, 1.5, -3.4, 0.05, 0.03, 22.8); }
+
+/* --- 紫の壁：左右（ピンの出入口つき）と奥 --- */
+const STAR_TILE = 1.6, starTex = canvasTex(1024, 1024, (g, w, h) => { // 薄い白の星をたくさん
+  g.fillStyle = '#8440dc'; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,.27)'; const put = [];
+  for (let k = 0; k < 3000 && put.length < 120; k++) {
+    const x = Math.random() * w, y = Math.random() * h, r = 28 + Math.random() ** 2 * 68;
+    if (put.some(q => { const dx = Math.abs(q[0] - x), dy = Math.abs(q[1] - y); return Math.hypot(Math.min(dx, w - dx), Math.min(dy, h - dy)) < q[2] + r + 5; })) continue;
+    put.push([x, y, r]); const a0 = Math.random() * 6.28;
+    for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { if (x + ox < -40 || x + ox > w + 40 || y + oy < -40 || y + oy > h + 40) continue; g.beginPath(); for (let i = 0; i < 10; i++) { const a = a0 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; g.lineTo(x + ox + Math.cos(a) * q, y + oy + Math.sin(a) * q); } g.closePath(); g.fill(); }
+  }
+});
+starTex.wrapS = starTex.wrapT = THREE.RepeatWrapping;
+function wall(w, h, d, x, y, z) { // 面の大きさに合わせて星の大きさをそろえる
+  const m = box(w, h, d, x, y, z, wallMat), uv = m.geometry.attributes.uv, S = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let i = 0; i < 24; i++) { const [a, b] = S[i >> 2]; uv.setXY(i, uv.getX(i) * a / STAR_TILE, uv.getY(i) * b / STAR_TILE); } return m;
+}
+const wallMat = new THREE.MeshStandardMaterial({ map: starTex, roughness: 0.6 }), wallDark = std('#5a249f', { roughness: 0.7 });
+const wallLen = -LANE_L + 0.05 - PIT_Z1, wallMidZ = (PIT_Z1 - LANE_L + 0.05) / 2;
+wall(LANE_W + 1.2, WALL_H + 0.6, 0.2, 0, (WALL_H - 0.6) / 2, PIT_Z1 - 0.1);                         // 奥
+for (const s of [-1, 1]) {
+  const x = s * (WALL_X + WALL_T / 2);
+  wall(WALL_T, WALL_H - HOLE_H, wallLen, x, (WALL_H + HOLE_H) / 2, wallMidZ);    // 穴の上
+  wall(WALL_T, HOLE_H + 0.6, PIT_Z0 - PIT_Z1, x, (HOLE_H - 0.6) / 2, (PIT_Z0 + PIT_Z1) / 2);       // 穴の奥側
+  wall(5.8, WALL_H, 0.1, s * (WALL_X + 2.9), WALL_H / 2, -LANE_L + 0.1);                            // 正面の袖壁
+  box(1.7, HOLE_H + 0.3, 1.7, s * (WALL_X + 2.6), 0.1, BELT_Z, std('#0b0518'), false);
+  neon('#c8ff4a', s * (WALL_X + 0.03), WALL_H / 2, -LANE_L + 0.17, 0.05, WALL_H, 0.04);
+}
+neon('#c8ff4a', 0, WALL_H + 0.02, PIT_Z1 + 0.02, 6.4, 0.05, 0.05);
+box(WALL_X * 2, 0.05, PIT_Z0 - PIT_Z1, 0, PIT_Y - 0.025, (PIT_Z0 + PIT_Z1) / 2, std('#1c0d33', { roughness: 1 }));  // 穴の底
+
+/* --- 黄緑色のカーテン（飾り。動かず、ピンの台はすり抜けて出入りする） --- */
+{
+  const n = 17, w = BELT_W / n, mats = [std('#b8f52e', { roughness: 0.8, emissive: '#6fa800', emissiveIntensity: 0.6 }), std('#9fe01e', { roughness: 0.8, emissive: '#5c9400', emissiveIntensity: 0.6 })], geo = new THREE.BoxGeometry(0.012, HOLE_H + 0.05, w * 0.98);
+  geo.translate(0, -(HOLE_H + 0.05) / 2, 0);
+  for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(geo, mats[i % 2]); m.position.set(s * (WALL_X + 0.03), HOLE_H, BELT_Z0 - w * (i + 0.5)); m.castShadow = true; scene.add(m);
+  }
+}
+/* --- ベルトコンベア --- */
+const BELT_P = 2.4, BELT_LEN = 11.2; // 模様の周期（大矢印 黄・黄緑 の2組）
+const beltTex = canvasTex(1536, 816, (g, w, h) => {
+  const m = h / BELT_VW; // 1mあたりのpx
+  g.fillStyle = '#8a3fd8'; g.fillRect(0, 0, w, h);
+  const band = (y, t, c) => { g.fillStyle = c; g.fillRect(0, y * m, w, t * m); g.fillRect(0, h - (y + t) * m, w, t * m); };
+  band(0.022, 0.034, '#c6ff2e');  // 黄緑の細いライン
+  band(0.079, 0.064, '#3b0f78'); // 濃い紫
+  band(0.165, 0.064, '#0c6b2c');  // 濃い緑
+  const YEL = '#ffd91a', YG = '#8cc71e';
+  const arrow = (cx, cy, L, H, col) => {
+    const x = cx * m, y = cy * m, l = L * m / 2, hh = H * m / 2, neck = x + l * 0.05;
+    g.fillStyle = col; g.beginPath(); g.moveTo(x - l, y - hh * 0.46); g.lineTo(neck, y - hh * 0.46); g.lineTo(neck, y - hh); g.lineTo(x + l, y); g.lineTo(neck, y + hh); g.lineTo(neck, y + hh * 0.46); g.lineTo(x - l, y + hh * 0.46); g.closePath(); g.fill();
+  };
+  const cy = BELT_VW / 2, dy = 0.17;
+  arrow(0.6, cy, 0.68, 0.46, YEL); arrow(1.8, cy, 0.68, 0.46, YG);          // 大：黄 → 黄緑
+  arrow(1.2, cy - dy, 0.24, 0.17, YG); arrow(1.2, cy + dy, 0.24, 0.17, YEL); // 黄のあと：上が黄緑・下が黄
+  for (const x of [0, 2.4]) { arrow(x, cy - dy, 0.24, 0.17, YEL); arrow(x, cy + dy, 0.24, 0.17, YG); } // 黄緑のあと：上が黄・下が黄緑
+});
+beltTex.wrapS = THREE.RepeatWrapping; beltTex.repeat.set(BELT_LEN / BELT_P, 1);
+const belt = new THREE.Mesh(new THREE.PlaneGeometry(BELT_LEN, BELT_VW), new THREE.MeshStandardMaterial({ map: beltTex, roughness: 0.7 }));
+belt.rotation.x = -Math.PI / 2; belt.position.set(0, BELT_TOP, BELT_Z); belt.receiveShadow = true; scene.add(belt);
+box(WALL_X * 2, 0.5, LIP + 0.02, 0, BELT_TOP - 0.252, PIT_Z0 + LIP / 2 + 0.01, wallDark);
+
+/* --- ピンの台（8角形） --- */
+const stand = new THREE.Group(); stand.visible = false; scene.add(stand);
+{
+  const h = STAND / 2, k = h - STAND_CUT, sh = new THREE.Shape();
+  [[-k, -h], [k, -h], [h, -k], [h, k], [k, h], [-k, h], [-h, k], [-h, -k]].forEach(([x, y], i) => i ? sh.lineTo(x, y) : sh.moveTo(x, y));
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: STAND_T, bevelEnabled: false });
+  const t = woodTex.clone(); t.repeat.set(0.5, 0.25); t.offset.set(0.37, 0.2); t.needsUpdate = true;
+  const m = new THREE.Mesh(geo, [woodMat(t), std('#a9561a')]); m.rotation.x = -Math.PI / 2; m.position.y = STAND_Y - STAND_T; m.castShadow = m.receiveShadow = true; stand.add(m);
+  stand.position.set(START_X, 0, BELT_Z);
+}
+
+/* --- 左右の紫ブロックとLED --- */
+const railMat = std('#7a33cc', { roughness: 0.4 }), recess = std('#12071f', { roughness: 0.8 });
+for (const s of [-1, 1]) {
+  const r = box(RAIL_W, RAIL_H - LED_H, LANE_L, s * (HALF + RAIL_W / 2), (RAIL_H + LED_H) / 2, -LANE_L / 2, railMat); r.castShadow = true;
+  box(RAIL_W - 0.05, LED_H, LANE_L, s * (HALF + RAIL_W / 2 + 0.025), LED_H / 2, -LANE_L / 2, recess);
+}
+const LED_N = 600, LED_D = LANE_L / LED_N; // テープLED：2.5cmごとに小さな四角いチップ
+const leds = new THREE.InstancedMesh(new THREE.BoxGeometry(0.004, 0.011, 0.012), new THREE.MeshBasicMaterial({ toneMapped: false }), LED_N * 2);
+for (const s of [-1, 1]) box(0.002, 0.02, LANE_L, s * (HALF + 0.026), 0.032, -LANE_L / 2, std('#e9e9f0', { roughness: 0.5 }), false); // テープ
+{ const m = new THREE.Matrix4(), c = new THREE.Color(); for (let i = 0; i < LED_N * 2; i++) { m.setPosition((i < LED_N ? -1 : 1) * (HALF + 0.023), 0.032, -(i % LED_N + 0.5) * LED_D); leds.setMatrixAt(i, m); leds.setColorAt(i, c); } leds.frustumCulled = false; scene.add(leds); }
+// 床とブロックへの映り込み
+{ // 色LEDの裏側で光る白いLED
+  const N = 188, D = LANE_L / N, g = new THREE.SphereGeometry(0.012, 8, 6), w = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }), N * 2), m = new THREE.Matrix4();
+  for (let i = 0; i < N * 2; i++) { m.setPosition((i < N ? -1 : 1) * (HALF + 0.034), 0.055, -(i % N + 1) * D); w.setMatrixAt(i, m); } w.frustumCulled = false; scene.add(w);
+  for (const s of [-1, 1]) box(0.004, LED_H - 0.006, LANE_L, s * (HALF + 0.047), LED_H / 2, -LANE_L / 2, new THREE.MeshBasicMaterial({ color: '#c9cbe6', toneMapped: false }), false);
+}
+const GLOW = 0.27, glowGeo = new THREE.BufferGeometry();
+{
+  const p = [], idx = [];
+  for (const s of [-1, 1]) for (let i = 0; i <= LED_N; i++) { const z = -i * LED_D; p.push(s * (HALF + 0.04), 0.006, z, s * (HALF - 0.06), 0.006, z, s * (HALF - GLOW), 0.006, z); }
+  for (let k = 0; k < 2; k++) for (let i = 0; i < LED_N; i++) { const a = (k * (LED_N + 1) + i) * 3; for (const o of [0, 1]) idx.push(a + o, a + o + 1, a + o + 3, a + o + 1, a + o + 4, a + o + 3); }
+  glowGeo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); glowGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(p.length / 3 * 4), 4)); glowGeo.setIndex(idx);
+  const m = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m);
+}
+const LED = { wave: 0, mode: 'idle', color: new THREE.Color(SET_COL[5]), off: 0 }; // mode: idle / flow / rainbow
+const _c2 = new THREE.Color(), _c = new THREE.Color(), ledArr = leds.instanceColor.array, glowArr = glowGeo.attributes.color.array;
+let ledB = 1;
+function ledColor(d, out) { // d = 手前からの距離
+  if (LED.mode === 'rainbow') { const u = d + LED.off; const h = ((u / 7.5) % 1 + 1) % 1; out.setHSL(h, 1, 0.5); const p = ((u / 3.75) % 1 + 1) % 1; ledB = 0.45 + 0.55 * (1 - p); return out.multiplyScalar(ledB); }
+  ledB = 0.85; // 白く点灯し、その上をセットの色のグラデーションが1秒で手前から奥まで流れる（1秒ごと）
+  const BAND = 6, x = LED.wave * (LANE_L + BAND) - d;
+  if (LED.mode !== 'flow' || x < 0 || x > BAND) return out.setRGB(ledB, ledB, ledB);
+  const k = (1 - x / BAND) ** 0.7; return out.setRGB(ledB, ledB, ledB).lerp(_c2.copy(LED.color), k);
+}
+function updateLEDs(dt) {
+  LED.wave = (LED.wave + dt) % 1;
+  LED.off = (LED.off + dt * (LED.mode === 'rainbow' ? 22 : LED.mode === 'flow' ? 3.6 : 1.2)) % 30;
+  for (let i = 0; i <= LED_N; i++) {
+    ledColor((i + 0.5) * LED_D, _c);
+    if (i < LED_N) { _c.toArray(ledArr, i * 3); _c.toArray(ledArr, (i + LED_N) * 3); }
+    for (const k of [0, 1]) { const a = (k * (LED_N + 1) + i) * 12; for (let j = 0; j < 3; j++) { glowArr[a + j * 4] = _c.r / ledB; glowArr[a + j * 4 + 1] = _c.g / ledB; glowArr[a + j * 4 + 2] = _c.b / ledB; glowArr[a + j * 4 + 3] = ledB * [0.6, 0.32, 0][j]; } }
+  }
+  leds.instanceColor.needsUpdate = true; glowGeo.attributes.color.needsUpdate = true;
+}
+const setLED = i => { LED.mode = 'flow'; LED.wave = 0; LED.color.set(SET_COL[i]); };
+
+/* --- ピン（高さ38.1cm・規格の輪郭） --- */
+const pinGeo = (() => {
+  const IN = 0.0254, P = [[0, 2.03], [0.75, 2.828], [2.25, 3.906], [3.375, 4.51], [4.5, 4.766], [5.875, 4.563], [7.25, 3.703], [8.625, 2.472], [9.375, 1.965], [10, 1.797], [10.875, 1.87], [11.75, 2.094], [12.625, 2.406], [13.5, 2.547]];
+  const cv = new THREE.CatmullRomCurve3(P.map(([y, d]) => new THREE.Vector3(d / 2 * IN, y * IN, 0)), false, 'centripetal');
+  const pts = [new THREE.Vector2(0, 0), ...cv.getPoints(40).map(v => new THREE.Vector2(v.x, v.y))];
+  for (let i = 1; i <= 8; i++) { const a = i / 8 * Math.PI / 2; pts.push(new THREE.Vector2(Math.max(0, Math.cos(a) * 1.2735 * IN), (13.5 + Math.sin(a) * 1.5) * IN)); }
+  const g = new THREE.LatheGeometry(pts, 28), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) uv.setY(i, p.getY(i) / PIN_H);
+  g.translate(0, -PIN_COM, 0); g.userData.pts = pts; return g;
+})();
+const bandGeo = (() => { // 首の2本線：金色のホログラム
+  const pts = pinGeo.userData.pts, rad = y => { for (let i = 1; i < pts.length; i++) if (pts[i].y >= y) { const a = pts[i - 1], b = pts[i]; return a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y || 1); } return 0; };
+  const pos = [], nor = [], idx = [];
+  for (const y0 of [0.222, 0.252]) {
+    const g = new THREE.LatheGeometry(Array.from({ length: 6 }, (_, i) => { const y = y0 + i / 5 * 0.018; return new THREE.Vector2(rad(y) + 0.0009, y - PIN_COM); }), 28), o = pos.length / 3;
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); for (const i of g.index.array) idx.push(i + o);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setIndex(idx); return g;
+})();
+const bandMat = holo('#ffc21a');
+function pinTex(base, text, ink) {
+  return canvasTex(1024, 1024, (g, w, h) => {
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    if (!text) return;
+    g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; // 数字は青と金だけ（丸文字）。どこからでも見えるよう2面に
+    for (const u of [0, 0.5, 1]) { g.save(); g.translate(u * w, h * (1 - 0.315)); g.font = ROUND([222, 222, 222, 178, 132][text.length] || 110); g.fillText(text, 0, 0); g.restore(); }
+  });
+}
+const pinMats = {
+  W: std('#fbfaf5', { roughness: 0.22 }), R: std('#e3121e', { roughness: 0.22 }),
+  B: new THREE.MeshStandardMaterial({ roughness: 0.22 }), G: new THREE.MeshStandardMaterial({ roughness: 0.28, metalness: 0.55 })
+};
+function buildPinTex() { pinMats.B.map = pinTex('#1a55e8', String(settings.pts.B), '#ffffff'); pinMats.G.map = pinTex('#f5b914', String(settings.pts.G), '#000000'); pinMats.B.needsUpdate = pinMats.G.needsUpdate = true; }
+buildPinTex();
+if (document.fonts && document.fonts.load) document.fonts.load(ROUND(200), '0123456789').then(f => { if (f.length) buildPinTex(); }).catch(() => {});
+
+/* --- ボール（紫に黄橙のバスケットボール柄） --- */
+const ballTex = canvasTex(1024, 512, (g, w, h) => {
+  const im = g.createImageData(w, h), d = im.data, A = [106, 32, 190], B = [255, 172, 24];
+  const holes = [[0.42, 0.62, 0.66, 0.085], [0.62, 0.42, 0.66, 0.085], [0.28, 0.3, 0.91, 0.1]].map(([x, y, z, r]) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l, r]; });
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const th = (j + 0.5) / h * Math.PI, ph = (i + 0.5) / w * 2 * Math.PI, x = -Math.cos(ph) * Math.sin(th), y = Math.cos(th), z = Math.sin(ph) * Math.sin(th);
+    const dist = Math.min(Math.abs(x), Math.abs(y), Math.abs(Math.abs(x) - (0.55 + 0.5 * y * y)) * 0.85); // バスケットボールの線：十字の2本＋左右の曲線
+    let k = Math.min(1, Math.max(0, (0.036 - dist) / 0.008)), dark = 1;
+    for (const q of holes) { const a = Math.acos(Math.min(1, x * q[0] + y * q[1] + z * q[2])); dark = Math.min(dark, Math.max(0.08, Math.min(1, (a - q[3]) / 0.015))); }
+    const o = (j * w + i) * 4; for (let c = 0; c < 3; c++) d[o + c] = (A[c] + (B[c] - A[c]) * k) * dark; d[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+});
+const ballGeo = new THREE.SphereGeometry(BALL_R, 40, 28), ballMat = new THREE.MeshStandardMaterial({ map: ballTex, roughness: 0.16 });
+function makeBallMesh() { const m = new THREE.Mesh(ballGeo, ballMat); m.castShadow = true; m.visible = false; scene.add(m); return m; }
+const heldBall = makeBallMesh();
+
+/* ================= 物理 ================= */
+const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -14, 0), allowSleep: true });
+world.solver.iterations = 8; world.solver.tolerance = 1e-4; world.broadphase = new CANNON.SAPBroadphase(world);
+const MAT = { pin: new CANNON.Material(), ball: new CANNON.Material(), floor: new CANNON.Material(), pit: new CANNON.Material() };
+const cm = (a, b, friction, restitution) => world.addContactMaterial(new CANNON.ContactMaterial(a, b, { friction, restitution, contactEquationStiffness: 5e7, contactEquationRelaxation: 3 }));
+cm(MAT.pin, MAT.floor, 0.4, 0); cm(MAT.pin, MAT.pin, 0, 0.1); cm(MAT.pin, MAT.ball, 0.02, 0); cm(MAT.pin, MAT.pit, 0.5, 0.05); cm(MAT.ball, MAT.pit, 0.1, 0); cm(MAT.ball, MAT.ball, 0.05, 0.4);
+const GR = { floor: 1, pin: 2, ball: 4, pit: 8 };
+function staticBox(w, h, d, x, y, z, mat, group) { const b = new CANNON.Body({ mass: 0, material: mat, shape: new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)), collisionFilterGroup: group, collisionFilterMask: GR.pin | GR.ball }); b.position.set(x, y, z); world.addBody(b); return b; }
+// ボールの床接触は groundAt() で滑らかに処理するので、床の箱はピン専用
+staticBox(LANE_W + 4, 1, LANE_L + 8, 0, -0.5, -LANE_L + (LANE_L + 8) / 2, MAT.floor, GR.floor);
+const beltBody = staticBox(12, 1, BELT_W, 0, BELT_TOP - 0.5, BELT_Z, MAT.floor, GR.floor);
+beltBody.type = CANNON.Body.KINEMATIC; beltBody.allowSleep = false; // 動くベルト：上に乗ったピンを摩擦で右へ運ぶ（位置は毎回戻す）
+for (const s of [-1, 1]) {
+  staticBox(1, RAIL_H, LANE_L, s * (HALF + 0.5), RAIL_H / 2, -LANE_L / 2, MAT.floor, GR.floor);
+  staticBox(1, 6, PIT_Z0 - PIT_Z1, s * (WALL_X + 0.5), 2, (PIT_Z0 + PIT_Z1) / 2, MAT.pit, GR.pit);
+  staticBox(1, 5, BELT_W, s * (WALL_X + 0.5), HOLE_H + 2.5, BELT_Z, MAT.pit, GR.pit);
+}
+staticBox(9, 8, 1, 0, 2, PIT_Z1 - 0.5, MAT.pit, GR.pit);
+staticBox(9, 1, 4, 0, PIT_Y - 0.5, PIT_Z0 - 1, MAT.pit, GR.pit);
+staticBox(9, 0.9, 0.1, 0, -0.6, PIT_Z0 + 0.05, MAT.pit, GR.pit);
+const standBody = new CANNON.Body({ mass: 0, type: CANNON.Body.KINEMATIC, allowSleep: false, material: MAT.floor, shape: new CANNON.Box(new CANNON.Vec3(STAND / 2, STAND_T / 2, STAND / 2)), collisionFilterGroup: GR.floor, collisionFilterMask: GR.pin });
+standBody.position.set(START_X, STAND_Y - STAND_T / 2, BELT_Z); world.addBody(standBody);
+
+const inOct = (dx, dz) => Math.abs(dx) < STAND / 2 && dz < STAND / 2 + 0.12 && dz > -STAND / 2 && Math.abs(dx) + Math.max(0, -dz) < STAND - STAND_CUT;
+function groundAt(x, z) {
+  if (z > BELT_Z0) return 0;
+  if (stand.visible && inOct(x - standBody.position.x, z - BELT_Z)) return STAND_Y * Math.min(1, (STAND / 2 + 0.12 - (z - BELT_Z)) / 0.16);
+  return z > PIT_Z0 ? BELT_TOP : null;
+}
+
+/* --- ピンの物理形状：球を積み重ねた近似（底は小球のリングで立つ） --- */
+const PIN_SPH = [[0.052, 0.068], [0.06, 0.128], [0.04, 0.205], [0.031, 0.336]]; // 軽量化：球4つ＋足3つ
+function makePin(spec) {
+  const b = new CANNON.Body({ mass: PIN_M, material: MAT.pin, allowSleep: false, sleepSpeedLimit: 0.3, sleepTimeLimit: 0.4, linearDamping: 0.12, angularDamping: 0.32, collisionFilterGroup: GR.pin, collisionFilterMask: GR.floor | GR.pin | GR.ball | GR.pit });
+  for (const [r, y] of PIN_SPH) b.addShape(new CANNON.Sphere(r), new CANNON.Vec3(0, y - PIN_COM, 0));
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; b.addShape(new CANNON.Sphere(0.007), new CANNON.Vec3(Math.cos(a) * 0.024, 0.007 - PIN_COM, Math.sin(a) * 0.024)); }
+  b.type = CANNON.Body.KINEMATIC; b.position.set(START_X + spec.x, PIN_Y, BELT_Z + spec.z); world.addBody(b);
+  const mesh = new THREE.Mesh(pinGeo, pinMats[spec.type]); mesh.castShadow = true; mesh.receiveShadow = true; mesh.add(new THREE.Mesh(bandGeo, bandMat)); scene.add(mesh);
+  const o = { body: b, mesh, spot: spec, type: spec.type, dyn: false, fallen: false, calm: 0, lean: 0, gone: false };
+  b.addEventListener('collide', e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 0.6 && (e.body.collisionFilterGroup & GR.floor)) SFX.thud(Math.min(1, v / 4)); if (v > 0.5 && (e.body.collisionFilterGroup & (GR.pin | GR.ball))) SFX.clack(Math.min(1, v / 4)); });
+  return o;
+}
+function wakePin(o) {
+  if (o.dyn) return; o.dyn = true; o.calm = 0;
+  const b = o.body; b.type = CANNON.Body.DYNAMIC; b.mass = PIN_M; b.updateMassProperties(); b.velocity.set(G.beltV, 0, 0); b.angularVelocity.set(0, 0, 0); b.wakeUp(); b.aabbNeedsUpdate = true;
+}
+function lockPin(o) { o.dyn = false; const b = o.body; b.type = CANNON.Body.KINEMATIC; b.mass = 0; b.updateMassProperties(); b.position.y = PIN_Y; const y = Math.atan2(2 * (b.quaternion.w * b.quaternion.y), 1 - 2 * b.quaternion.y ** 2); b.quaternion.setFromEuler(0, y, 0); b.velocity.set(G.beltV, 0, 0); b.angularVelocity.set(0, 0, 0); }
+
+/* --- ボール --- */
+const balls = []; // 投げたボール（セット終了まで穴に残る）
+// 曲がり方：最初は滑ってまっすぐ、途中から効き始める。返り値は1m進むごとの向きの変化(rad)
+const bend = (curve, d) => { const t = Math.min(1, Math.max(0, (d - 2) / 6)); return curve * 0.027 * t * t * (3 - 2 * t); };
+function addBall(pos, yaw, speed, curve, vy = 0) {
+  const b = new CANNON.Body({ mass: BALL_M, material: MAT.ball, allowSleep: false, shape: new CANNON.Sphere(BALL_R), linearDamping: 0.01, angularDamping: 0.05, collisionFilterGroup: GR.ball, collisionFilterMask: GR.pin | GR.ball | GR.pit });
+  b.position.set(pos.x, Math.max(BALL_R, pos.y), pos.z); b.velocity.set(Math.sin(yaw) * speed, vy, -Math.cos(yaw) * speed); world.addBody(b);
+  const o = { body: b, mesh: makeBallMesh(), curve, d: 0, hit: false, vx0: 0, vz0: 0, t: 0, done: false, landed: false, onFloor: false };
+  o.mesh.visible = true; o.mesh.quaternion.copy(heldBall.quaternion); b.quaternion.copy(heldBall.quaternion);
+  b.addEventListener('collide', e => { if (e.body.collisionFilterGroup & GR.pin) { if (!o.hit) { o.hit = true; SFX.hit(Math.min(1, Math.abs(o.vz0) / 9)); } } else if (e.body.collisionFilterGroup & GR.pit) { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 1.2) { tone(80, 0.16, 'sine', Math.min(0.6, v * 0.08), 0, 45); } } });
+  balls.push(o); return o;
+}
+function clearBalls(onlyDone) { for (let i = balls.length - 1; i >= 0; i--) { const o = balls[i]; if (onlyDone && !o.done) continue; world.removeBody(o.body); scene.remove(o.mesh); balls.splice(i, 1); } } // onlyDone：転がっている途中のボールは残す
+
+const driveSet = new Set(), UP = new CANNON.Vec3(0, 1, 0), _cv = new CANNON.Vec3();
+world.addEventListener('preStep', () => {
+  const h = FLOW, sp = standBody;
+  sp.velocity.set(stand.visible ? G.beltV : 0, 0, 0); beltBody.velocity.set(G.beltV, 0, 0);
+  for (const o of G.pins) {
+    if (!o.dyn) { o.body.velocity.set(G.beltV, 0, 0); if (o.gone) continue; }
+    const p = o.body.position;
+    if (!o.dyn) {
+      for (const q of balls) { const b = q.body.position, v = q.body.velocity; if (Math.hypot(b.x + v.x * h * 2 - p.x, b.z + v.z * h * 2 - p.z) < BALL_R + 0.085 && b.y < 0.6) { wakePin(o); break; } }
+      if (!o.dyn) for (const q of G.pins) { if (!q.dyn || q === o) continue; const b = q.body; if ((b.position.x - p.x) ** 2 + (b.position.z - p.z) ** 2 < 0.31 ** 2 && b.position.y > 0 && b.position.y < 0.6 && Math.hypot(b.velocity.x - G.beltV, b.velocity.y, b.velocity.z) + b.angularVelocity.length() * 0.1 > 0.12) { wakePin(o); break; } }
+    }
+  }
+});
+world.addEventListener('postStep', () => {
+  const h = FLOW;
+  beltBody.position.x = 0; beltBody.previousPosition.x = 0;
+  for (const o of G.pins) {
+    if (!o.dyn) continue; const b = o.body, s = b.velocity.length(), a = b.angularVelocity.length();
+    if (s > PIN_VMAX) b.velocity.scale(PIN_VMAX / s, b.velocity); if (a > 15) b.angularVelocity.scale(15 / a, b.angularVelocity);
+    if (b.velocity.y > 0.9) b.velocity.y = 0.9; // 軽く舞い上がらないように
+    if (b.position.y < -0.12) b.allowSleep = true; // 奥の穴に落ちたピンだけ、止まったら計算を休ませる
+    if (b.position.y < -0.12) continue;
+    // もたれかかり防止：傾いたまま止まりかけたピンは、傾いた方向へそのまま倒しきる
+    b.quaternion.vmult(UP, _cv); const up = _cv.y;
+    if (up < 0.985 && up > 0.3) {
+      o.lean += h;
+      if (o.lean > 0.22) {
+        const l = Math.hypot(_cv.x, _cv.z) || 1, k = Math.min(60, 18 + o.lean * 60) * h; b.angularVelocity.x += _cv.z / l * k; b.angularVelocity.z -= _cv.x / l * k;
+        for (const q of G.pins) if (q !== o && !q.gone && (q.body.position.x - b.position.x) ** 2 + (q.body.position.z - b.position.z) ** 2 < 0.1) { wakePin(q); q.calm = 0; }
+        if (o.lean > 0.75) b.collisionFilterMask = GR.floor | GR.ball | GR.pit; // それでも支えられていたら、ほかのピンに引っかからない
+      }
+    } else o.lean = 0;
+  }
+  for (const o of balls) {
+    const b = o.body, p = b.position, v = b.velocity; o.t += h; o.onFloor = false;
+    if (p.z > BELT_Z0) { // レーン左右のブロック
+      const lim = HALF - BALL_R;
+      if (Math.abs(p.x) > lim) { const s = Math.sign(p.x); p.x = s * lim; if (v.x * s > 0) { if (Math.abs(v.x) > 0.5) tone(150, 0.1, 'triangle', Math.min(0.5, Math.abs(v.x) * 0.15), 0, 90); v.x *= -0.35; o.curve = 0; } }
+    }
+    if (o.hit && p.y > -0.2) { v.y = Math.min(v.y, 0.1); p.y = Math.min(p.y, STAND_Y + BALL_R + 0.03); }
+    if (!o.hit) { o.vx0 = v.x; o.vz0 = v.z; }
+    else if (p.z > PIT_Z0) { v.x = o.vx0 + Math.max(-0.12, Math.min(0.12, v.x - o.vx0)); v.z = Math.min(v.z, o.vz0 * 0.86); } // 重い球はピンに負けず、まっすぐ押し抜ける // 重いボールがピンに乗り上げて跳ねないように
+    if (p.z < PIT_Z0 && v.y > 0.6) v.y = 0.6; // 回転の勢いで奥の壁を登らないように
+    const g = p.y > -0.2 ? groundAt(p.x, p.z) : null;
+    if (g === null) { if (p.y < 0) { v.scale(1 - 1.5 * h, v); b.angularVelocity.scale(1 - 2 * h, b.angularVelocity); if (p.y < -0.2) o.done = true; } continue; }
+    const pen = g + BALL_R - p.y;
+    if (pen >= -0.002) {
+      if (!o.landed) { o.landed = true; if (v.y < -0.4) SFX.drop(); }
+      p.y += Math.min(pen, 0.012); if (v.y < 0) v.y = v.y < -1.5 ? -v.y * 0.07 : 0; o.onFloor = true;
+      const sp = Math.hypot(v.x, v.z);
+      if (!o.hit && p.z > BELT_Z0 && sp > 0.5) { // カーブ：進む向きを少しずつ回す
+        const th = bend(o.curve, o.d) * sp * h, c = Math.cos(th), s = Math.sin(th), vx = v.x; v.x = vx * c - v.z * s; v.z = vx * s + v.z * c; o.d += sp * h;
+      }
+      if (p.z <= BELT_Z0 + 0.4 && v.z > -1.6) v.z -= 5 * h;     // 必ず奥の穴へ落ちるように
+      b.angularVelocity.set(v.z / BALL_R, -o.curve * 6, -v.x / BALL_R);
+    }
+    if (o.t > 9 || p.x > 5) o.done = true;
+  }
+});
+
+/* ================= ゲーム状態 ================= */
+const G = {
+  state: 'menu', mode: 'desktop', course: 'normal', idx: -1, pins: [], score: 0, perfects: 0, setPts: 0, fallen: 0, perfect: false,
+  timer: 0, time: 0, throwN: 0, ballState: 'hidden', results: [], charging: false, chargeT: 0, power: 0, curve: 0, curveKey: 0, yaw: 0, layouts: [],
+  pend: 0, pendN: 0, pendX: 0, lastFall: 0, pendT0: 0, bumpTot: 0, bumpTile: 0, bumpIdx: -1, lastCount: 0, showPow: 0, lastPow: 0, rank: 0, beltV: 0, dirty: true, msg: null, held: null, moveDelay: 0, locked: false, clearT: 0
+};
+const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+
+/* --- 立ち位置の移動（暗転せず、横にすべって移る） --- */
+const RIG_Z = 0.65, slide = { on: false, from: 0, to: 0, t: 0, dur: 1, cb: null };
+rig.position.set(standX(0), 0, RIG_Z);
+function slideTo(i, dur, cb) {
+  const x = standX(i); if (Math.abs(rig.position.x - x) < 0.001) { slide.on = false; cb && cb(); return; }
+  Object.assign(slide, { on: true, from: rig.position.x, to: x, t: 0, dur, cb }); SFX.slide();
+}
+function updateSlide(dt) {
+  if (!slide.on) return; slide.t += dt; const u = Math.min(1, slide.t / slide.dur), e = u * u * u * (u * (u * 6 - 15) + 10);
+  rig.position.x = slide.from + (slide.to - slide.from) * e;
+  if (u >= 1) { slide.on = false; const cb = slide.cb; slide.cb = null; cb && cb(); }
+}
+
+/* --- ポップアップ・メッセージ（CAN CRASH KICKERS と同じデザイン） --- */
+const popTexCache = {};
+function popTex(text, color) {
+  const k = text + color; if (popTexCache[k]) return popTexCache[k];
+  return popTexCache[k] = canvasTex(256, 128, (g, w, h) => { g.font = ANTON(96); const fw = g.measureText(text).width; if (fw > 230) g.font = ANTON(96 * 230 / fw); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = BLUE; g.strokeText(text, w / 2, h / 2); g.fillStyle = '#ffffff'; g.fillText(text, w / 2, h / 2); }); // 左上と同じ字体、白に青フチ
+}
+const pops = [];
+function popup(text, color, x, y, z, scale) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: popTex(text, color), transparent: true, depthTest: false }));
+  s.scale.set(scale * 2, scale, 1); s.position.set(x, y, z); s.renderOrder = 50; scene.add(s); pops.push({ s, t: 0 });
+}
+function updatePops(dt) {
+  for (let i = pops.length - 1; i >= 0; i--) {
+    const p = pops[i]; p.t += dt; p.s.position.y += dt * 0.8; p.s.material.opacity = Math.max(0, 1 - Math.max(0, p.t - 0.6) / 0.6);
+    if (p.t > 1.2) { scene.remove(p.s); p.s.material.dispose(); pops.splice(i, 1); }
+  }
+}
+const msgCanvas = document.createElement('canvas'); msgCanvas.width = 1024; msgCanvas.height = 256;
+const msgTex = new THREE.CanvasTexture(msgCanvas); msgTex.colorSpace = THREE.SRGBColorSpace;
+const msgMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.4), new THREE.MeshBasicMaterial({ map: msgTex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }));
+msgMesh.renderOrder = 60; msgMesh.visible = false; msgMesh.position.set(0, 0.03, -2.5); camera.add(msgMesh); // 画面の中央に固定（VRでは視線の正面）
+function fitMsg() { // PCは画面中央、VRはレーンの途中の中央に大きく浮かせる
+  if (renderer.xr.isPresenting) { scene.add(msgMesh); msgMesh.position.set(0, 1.7, -6.5); msgMesh.scale.setScalar(3.2); }
+  else { camera.add(msgMesh); msgMesh.position.set(0, 0.03, -2.5); msgMesh.scale.setScalar(Math.min(1, camera.aspect / 1.3)); }
+}
+function outlined(g, txt, x, y, font, fill, stroke, lw) { g.font = font; g.lineJoin = 'round'; g.lineWidth = lw; g.strokeStyle = stroke; g.strokeText(txt, x, y); g.fillStyle = fill; g.fillText(txt, x, y); }
+function beginMsg(dur) {
+  const g = msgCanvas.getContext('2d'); g.clearRect(0, 0, 1024, 256); g.textAlign = 'center'; g.textBaseline = 'middle';
+  msgTex.needsUpdate = true; G.msg = { t: 0, dur }; msgMesh.visible = true; fitMsg(); return g;
+}
+function silverEdge(g, txt, x, y, font, fill, inner, lin, lout) { // 文字＋色フチ＋その外に銀色グラデーションのフチ
+  g.font = font; g.lineJoin = 'round'; const m = g.measureText(txt), a = m.actualBoundingBoxAscent || 60, d = m.actualBoundingBoxDescent || 10;
+  const gr = g.createLinearGradient(0, y - a - lout / 2, 0, y + d + lout / 2); [['#ffffff', 0], ['#c3c9d4', 0.35], ['#f6f8fb', 0.5], ['#8c94a3', 0.78], ['#e9ecf1', 1]].forEach(([c, o]) => gr.addColorStop(o, c));
+  g.fillStyle = g.strokeStyle = 'rgba(15,5,35,.5)'; g.lineWidth = lout; g.strokeText(txt, x + 5, y + 7); g.fillText(txt, x + 5, y + 7);
+  g.lineWidth = lout; g.strokeStyle = gr; g.strokeText(txt, x, y); g.lineWidth = lin; g.strokeStyle = inner; g.strokeText(txt, x, y); g.fillStyle = fill; g.fillText(txt, x, y);
+}
+function showMsg(text, color = '#ffd21f', dur = 1.4, sub = '', style = null) {
+  const g = beginMsg(dur), ascii = /^[\x20-\x7e]+$/.test(text); g.font = NUMFONT(120); const fs = ascii ? Math.min(sub ? 130 : 165, 120 * 880 / g.measureText(text).width) : 104;
+  const font = ascii ? NUMFONT(fs) : FONT(104, 900), y = sub ? 100 : 128;
+  if (style === 'white') { g.font = font; g.fillStyle = 'rgba(20,10,40,.55)'; g.lineWidth = 18; g.strokeStyle = 'rgba(20,10,40,.55)'; g.lineJoin = 'round'; g.strokeText(text, 512 + 6, y + 7); g.fillText(text, 512 + 6, y + 7); outlined(g, text, 512, y, font, color, '#ffffff', 18); } // 白フチ
+  else if (style) silverEdge(g, text, 512, y, font, color, style[0], 14, 30);
+  else outlined(g, text, 512, y, font, color, '#000', 16);
+  if (sub) outlined(g, sub, 512, 210, FONT(54, 800), '#fff', '#000', 10);
+}
+function showPerfect(bonus) {
+  const g = beginMsg(2.4); g.font = NUMFONT(124); const w = g.measureText('PERFECT').width, x = 512 - 70;
+  silverEdge(g, 'PERFECT', x, 150, NUMFONT(124), '#e3141e', '#ffb21a', 14, 30); g.textAlign = 'left';
+  silverEdge(g, `+${bonus}`, Math.min(x + w / 2 + 4, 830), 66, KRUNG(64), '#1238b8', '#ffb21a', 10, 22);
+}
+function updateMsg(dt) {
+  if (!G.msg) return; G.msg.t += dt;
+  msgMesh.material.opacity = (renderer.xr.isPresenting ? 0.7 : 1) * Math.min(1, G.msg.t / 0.1) * Math.min(1, Math.max(0, (G.msg.dur - G.msg.t) / 0.3));
+  if (G.msg.t > G.msg.dur) { G.msg = null; msgMesh.visible = false; }
+}
+
+/* ================= 進行 ================= */
+function clearPins() { for (const o of G.pins) { world.removeBody(o.body); scene.remove(o.mesh); } G.pins = []; }
+function resetField(keepMoving) { clearPins(); if (keepMoving) clearBalls(true); else clearBalls(); stand.visible = false; standBody.position.x = START_X; stand.position.x = START_X; }
+function startGame() {
+  initAudio(); resetField();
+  Object.assign(G, { course: settings.course, layouts: courseLayouts(settings.course), curve: 0, idx: -1, score: 0, perfects: 0, results: [], setPts: 0, fallen: 0, perfect: false, rank: 0, throwN: 0, ballState: 'locked', charging: false, held: null,
+    timer: 3, lastCount: 4, state: 'countdown', beltV: BELT_V, locked: false, moveDelay: 0, dirty: true });
+  slide.on = false; rig.position.x = standX(0); setLED(0); hint(HINT);
+}
+function nextSet() {
+  if (G.idx >= SETS - 1) { resetField(true); Object.assign(G, { state: 'ending', timer: 2, ballState: 'hidden', dirty: true }); return; } // 流れきって2秒後にFINISH
+  resetField(true); // 倒したピンと穴のボールを片付ける（転がっている途中のボールは残す）
+  G.idx++; Object.assign(G, { state: 'running', pend: 0, pendN: 0, pendX: 0, setPts: 0, fallen: 0, perfect: false, throwN: 0, locked: false, beltV: BELT_V, moveDelay: 0, charging: false, held: null, ballState: 'moving', dirty: true });
+  SFX.appear(); bgmStart(0.85); stand.visible = true; G.pins = [...G.layouts[G.idx]].map((type, i) => ({ type, ...SPOTS[i] })).filter(o => o.type !== '.').map(makePin); setLED(G.idx);
+  slideTo(0, 1.4, () => { G.ballState = 'ready'; G.dirty = true; });
+  if (!G.idx) showMsg('START', '#1d4fe0', 1.6, '', ['#a9d8ff']);
+}
+function endSet() { flushPts(); G.results.push({ points: G.setPts, perfect: G.perfect }); G.dirty = true; nextSet(); }
+function finish() {
+  resetField(); G.state = 'result'; G.ballState = 'hidden'; G.beltV = 0; LED.mode = 'rainbow'; G.dirty = true;
+  G.rank = addScore(G.course, { name: settings.name || 'PLAYER', score: G.score, perfects: G.perfects, date: new Date().toLocaleDateString('ja-JP') });
+  bgmStop(); slideTo(2.5, 1.4); SFX.end(); showMsg('FINISH', '#e3141e', 3, G.rank === 1 ? 'ハイスコア更新！' : '', ['#ffb0b4']);
+  hint('クリックでもう一度 ・ Escでメニュー'); renderScores(); renderBest();
+}
+const canThrow = () => G.state === 'running' && G.ballState === 'ready' && G.throwN < THROWS && !G.locked && !G.perfect;
+
+function launch(pos, yaw, speed, curve, src, vy = 0, pow = null) {
+  if (!canThrow()) return false;
+  speed = Math.max(VMIN, Math.min(VMAX, speed)); yaw = Math.max(-28 * DEG, Math.min(28 * DEG, yaw));
+  pos.x = Math.max(-HALF + BALL_R, Math.min(HALF - BALL_R, pos.x));
+  addBall(pos, yaw, speed, Math.max(-1, Math.min(1, curve)), vy);
+  G.throwN++; G.held = null; G.charging = false; G.ballState = 'thrown'; G.moveDelay = 0.05; G.curve = 0;
+  G.lastPow = pow != null ? pow : (speed - VMIN) / (VMAX - VMIN); G.showPow = 1; G.dirty = true;
+  noise(0.12, 0.2, 700); if (src) pulse(src, 0.8, 70); return true;
+}
+function checkPins(dt) {
+  for (const o of G.pins) {
+    const b = o.body; if (o.gone) continue;
+    if (b.position.x > END_X + 0.9 || b.position.y < -3) { o.gone = true; if (o.dyn) { o.dyn = false; b.type = CANNON.Body.KINEMATIC; b.mass = 0; b.updateMassProperties(); } b.position.set(0, -20, 0); b.collisionResponse = false; o.mesh.visible = false; continue; }
+    if (!o.dyn || o.fallen) continue;
+    b.quaternion.vmult(UP, _cv);
+    if (_cv.y < 0.6 || b.position.y < PIN_COM - 0.045) {
+      o.fallen = true; if (G.locked) continue;
+      if (!G.pendN) G.pendT0 = G.time; G.fallen++; G.pend += settings.pts[o.type] | 0; G.pendN++; G.pendX += b.position.x; G.lastFall = G.time; G.dirty = true; // 点数は1投ぶんまとめて入れる
+      if (G.fallen === G.pins.length && !G.perfect) {
+        G.perfect = true; G.perfects++; const bonus = settings.pts.P | 0; G.pend += bonus; flushPts(); G.clearT = 0; // パーフェクトは即座にまとめて加算 LED.mode = 'rainbow'; LED.off = 0;
+        SFX.perfect(); showPerfect(bonus); ctrls.forEach(d => pulse(d.src, 0.6, 200)); G.charging = false; G.held = null; if (G.ballState !== 'moving') G.ballState = 'done';
+      }
+    } else if (_cv.y > 0.9995 && Math.hypot(b.velocity.x - G.beltV, b.velocity.y, b.velocity.z) < 0.03 && b.angularVelocity.length() < 0.12) { o.calm += dt; if (o.calm > 0.35) lockPin(o); } else o.calm = 0;
+  }
+}
+function flushPts() { // 1投で倒したピンの点数をまとめて加算
+  if (!G.pendN) return; const add = G.pend, x = G.pendX / G.pendN; G.pend = G.pendN = G.pendX = 0;
+  if (add <= 0) return; G.setPts += add; G.score += add; G.dirty = true; G.bumpTot = G.bumpTile = 0.25; G.bumpIdx = G.idx; SFX.shuin(add >= 100);
+  popup('+' + add, '#ffffff', x, 1.1, BELT_Z + 0.6, 0.5);
+}
+function updateGame(dt) {
+  G.time += dt;
+  if (G.pendN && G.time - G.pendT0 >= 0.5) flushPts(); // 倒れてから0.5秒でまとめて加算。その後に倒れた分は次のまとまりで
+  if (G.bumpTot > 0 || G.bumpTile > 0) { G.bumpTot -= dt; G.bumpTile -= dt; G.dirty = true; }
+  if (G.state === 'ending') { G.timer -= dt; if (G.timer <= 0) finish(); return; }
+  if (G.state === 'countdown') {
+    G.timer -= dt; const n = Math.ceil(G.timer);
+    if (n !== G.lastCount && n > 0) { G.lastCount = n; SFX.beep(false); showMsg(String(n), '#ffffff', 0.8); }
+    if (G.timer <= 0) { SFX.beep(true); nextSet(); }
+  } else if (G.state === 'running') {
+    if (G.moveDelay > 0) { // 投げたら自動で隣の立ち位置へ
+      G.moveDelay -= dt;
+      if (G.moveDelay <= 0) { if (G.throwN < THROWS && !G.perfect) { G.ballState = 'moving'; slideTo(G.throwN, 0.35, () => { G.ballState = G.perfect ? 'done' : 'ready'; G.dirty = true; }); } else G.ballState = 'done'; }
+    }
+    checkPins(dt);
+    if (G.perfect) G.clearT += dt; // ベルトの速さはいつも一定。流れきってから次のセットへ
+    if (standBody.position.x > WALL_X + 0.55) G.locked = true;
+    if (standBody.position.x >= END_X && (!G.perfect || G.clearT > 2.6)) endSet();
+    if (standBody.position.x > END_X + 0.5) { stand.visible = false; standBody.velocity.x = 0; }
+  }
+  if (G.charging) { G.chargeT += dt; G.power = 0.5 - 0.5 * Math.cos(2 * Math.PI * G.chargeT / 1.4); }
+}
+
+/* ================= 得点テロップ（CAN CRASH KICKERS と同じデザイン）
+   奥の壁：上段＝合計、下段＝セットごとの内訳。PCは同じ絵を画面の上に重ねる。左右の壁と画面左下にはピンの配置図 */
+const BW = 1536, BH1 = 520, BH2 = 270;
+const BRES = 0.67; // 壁の表示の解像度（軽量化）
+function boardMesh(w, h, mw, x, y, z) { const c = document.createElement('canvas'); c.width = Math.round(w * BRES); c.height = Math.round(h * BRES); c.getContext('2d').scale(BRES, BRES); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const m = new THREE.Mesh(new THREE.PlaneGeometry(mw, mw * h / w), new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false })); m.position.set(x, y, z); m.renderOrder = 1; scene.add(m); return { g: c.getContext('2d'), t, m }; }
+const topB = boardMesh(BW, BH1, 6, 0, 3.18, PIT_Z1 + 0.03), lowB = boardMesh(BW, BH2, 6, 0, 1.58, PIT_Z1 + 0.03);
+const TGH = 220, tgtB = boardMesh(BW, TGH, 6, 0, 4.66, PIT_Z1 + 0.03); // 「1st TARGET」：ピンが流れている間ずっと、奥の壁の上中央に
+const MAPW = 512, MAPH = 600, mapBs = [-1, 1].map(s => boardMesh(MAPW, MAPH, 2.1, s * (WALL_X + 1.75), 2.55, -LANE_L + 0.17));
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); }
+const PINK = '#ff4fa3', LIME = '#9fd236', OYEL = '#ffb61a', RED = '#e8141e', BLUE = '#1f55d0';
+const ANTON = sz => `400 ${sz}px "Anton SC","Anton",Impact,"Arial Narrow",sans-serif`;      // セットの得点
+const KRUNG = sz => `400 ${sz}px Krungthep,"Archivo Black","Arial Black",sans-serif`;         // 合計得点
+function edge(g, txt, x, y, font, fill, lines, shadow) { // lines: [[色, 太さ], ...] 外側から順に。shadow: 右下の影の距離
+  g.font = font; g.lineJoin = 'round';
+  const out = lines.length ? lines[0][1] : 0;
+  if (shadow) for (let d = shadow; d > 0; d -= Math.max(1, shadow / 6)) { g.fillStyle = '#000'; g.strokeStyle = '#000'; if (out) { g.lineWidth = out; g.strokeText(txt, x + d, y + d); } g.fillText(txt, x + d, y + d); }
+  for (const [c, w] of lines) { g.lineWidth = w; g.strokeStyle = c; g.strokeText(txt, x, y); }
+  g.fillStyle = fill; g.fillText(txt, x, y);
+}
+function ordLabel(g, i, x, y, size, align = 'left') { // 「1st」：数字は赤に白フチ、st等は黒に白フチ。どちらも黒い影
+  const n = String(i + 1), suf = ORD[i].slice(n.length), f1 = ROUND(size), f2 = ROUND(size * 0.8);
+  g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = f1; const w1 = g.measureText(n).width; g.font = f2; const w2 = g.measureText(suf).width;
+  const x0 = align === 'center' ? x - (w1 + w2) / 2 : x, sh = Math.max(2, size * 0.07), lw = size * 0.2;
+  edge(g, n, x0, y, f1, RED, [['#fff', lw]], sh); edge(g, suf, x0 + w1 + size * 0.03, y + size * 0.06, f2, '#111', [['#fff', lw * 0.85]], sh);
+  g.textAlign = 'center';
+}
+/* セットの得点枠：左上だけ角を落とした四角（5角形）。ピンクの縁は下の辺だけなし。背景はいつも白い半透明 */
+const TILE_AR = 0.72, tileS = [1, 1, 1, 1, 1, 1];
+function updateTiles(dt) {
+  let moving = false;
+  tileS.forEach((v, i) => { const t = i === G.idx && G.state === 'running' ? 1.5 : 1, d = t - v; if (Math.abs(d) > 0.002) { tileS[i] = v + d * Math.min(1, dt * 4.5); moving = true; } else tileS[i] = t; });
+  if (moving) G.dirty = true; return moving;
+}
+function tile(g, i, x, y, w) {
+  const h = w * TILE_AR, c = w * 0.16, lw = Math.max(2, w * 0.05), r = G.results[i], live = i === G.idx && G.state === 'running', perf = r ? r.perfect : live && G.perfect;
+  g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + c); g.lineTo(x + c, y); g.lineTo(x + w, y); g.lineTo(x + w, y + h); g.closePath(); g.fillStyle = 'rgba(255,255,255,.5)'; g.fill();
+  g.beginPath(); g.moveTo(x + lw / 2, y + h); g.lineTo(x + lw / 2, y + c); g.lineTo(x + c, y + lw / 2); g.lineTo(x + w - lw / 2, y + lw / 2); g.lineTo(x + w - lw / 2, y + h);
+  g.lineWidth = lw; g.strokeStyle = PINK; g.lineJoin = 'miter'; g.lineCap = 'butt'; g.stroke();
+  ordLabel(g, i, x + c * 0.15, y + h * 0.02, h * 0.32);
+  const v = r ? String(r.points) : live ? String(G.setPts) : '';
+  if (!v) return;
+  const bs = i === G.bumpIdx ? bumpS(G.bumpTile) : 1; let sz = h * 0.6; g.font = ANTON(sz); const mw = w * 0.8, tw = g.measureText(v).width; if (tw > mw) sz *= mw / tw;
+  g.textAlign = 'center'; g.textBaseline = 'middle'; const cx = x + w / 2, cy = y + h * 0.65;
+  g.save(); g.translate(cx, cy); g.scale(bs, bs); const sh = 0;
+  if (perf) edge(g, v, 0, 0, ANTON(sz), RED, [['#000', sz * 0.3], ['#fff', sz * 0.16]], sh);
+  else edge(g, v, 0, 0, ANTON(sz), '#fff', [[BLUE, sz * 0.16]], sh);
+  g.restore();
+}
+function tilesWidth(w, gap) { return tileS.reduce((a, s) => a + w * s, 0) + gap * (SETS - 1); }
+function drawTiles(g, x, y, w, gap) { for (let i = 0; i < SETS; i++) { tile(g, i, x, y, w * tileS[i]); x += w * tileS[i] + gap; } }
+/* 合計得点：黄緑とオレンジ寄りの黄色の二重の四角。赤い数字に白フチ、右下に立体的な影。PTSは右下に小さく金色 */
+const BOX_AR = 0.5 / 0.85;
+// 得点が入ったとき：0.25秒で150%→100%。手前から奥の土台へ着地するように、影も近づく
+const bumpS = t => { const u = 1 - Math.max(0, t) / 0.25; return 1.5 - 0.5 * u * u; };
+function scoreBox(g, x, y, w, val) {
+  const h = w * BOX_AR, o = h * 0.075, i1 = h * 0.05;
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x, y, w, h);
+  g.lineJoin = 'miter'; g.lineWidth = o; g.strokeStyle = LIME; g.strokeRect(x + o / 2, y + o / 2, w - o, h - o);
+  g.lineWidth = i1; g.strokeStyle = OYEL; g.strokeRect(x + o * 1.9, y + o * 1.9, w - o * 3.8, h - o * 3.8);
+  const s = String(val), n = +val, sx = n < 100 ? 1.35 : n < 1000 ? 1.2 : 1, sz = h * 0.52, maxW = w - o * 7, bs = bumpS(G.bumpTot);
+  g.font = KRUNG(sz); const adv = [...s].map(c => g.measureText(c).width * (c === '1' ? 0.7 : 1)), tw = adv.reduce((a, b) => a + b, 0) * sx, fx = tw > maxW ? sx * maxW / tw : sx; // 10000以上は枠に収まるように長体。「1」は左右の余白を詰める
+  g.save(); g.translate(x + w / 2 - h * 0.025, y + h * 0.525); g.scale(fx * bs, bs); g.textAlign = 'center'; g.textBaseline = 'middle';
+  const tot = tw / sx; let cx0 = -tot / 2; const xs = adv.map(a => { const c = cx0 + a / 2; cx0 += a; return c; }), sd = sz * 0.07, lw = sz * 0.1; g.font = KRUNG(sz); g.lineJoin = 'round';
+  for (let d = sd; d > 0; d -= Math.max(1, sd / 6)) [...s].forEach((c, i) => { g.fillStyle = g.strokeStyle = '#000'; g.lineWidth = lw; g.strokeText(c, xs[i] + d, d); g.fillText(c, xs[i] + d, d); }); // 影も数字と一緒に拡大縮小
+  [...s].forEach((c, i) => { g.lineWidth = lw; g.strokeStyle = '#fff'; g.strokeText(c, xs[i], 0); });
+  [...s].forEach((c, i) => { g.fillStyle = RED; g.fillText(c, xs[i], 0); }); g.restore();
+  g.save(); g.translate(x + w - o * 0.4, y + h - h * 0.01); g.scale(1.25, 1.0); g.textAlign = 'right'; g.textBaseline = 'middle'; edge(g, 'PTS', 0, 0, KRUNG(h * 0.22), '#f0b820', [['#5a2a10', h * 0.04]], h * 0.02); g.restore(); // 右中央を基準に125%、縦は80%（=1.25×0.8） // 枠に被せて右下に
+  g.textAlign = 'center';
+}
+function infoPanel(g, x, y, w, lines, size, row) { // 黒の半透明に白い文字。row=true で横1列
+  const lh = size * 1.42, h = row ? size * 1.9 : lines.length * lh + size * 0.9;
+  g.fillStyle = 'rgba(0,0,0,.75)'; rr(g, x, y, w, h, size * 0.35); g.fill(); g.textAlign = 'left'; g.textBaseline = 'middle';
+  const font = k => k === 0 ? `900 ${size * 1.1}px system-ui,"Noto Sans JP",sans-serif` : k === 1 ? FONT(size, 800) : FONT(size * 0.88, 600);
+  if (row) { let tx = x + size * 0.8; lines.forEach(([t, k], i) => { g.font = font(k); g.fillStyle = k === 2 ? '#c9cde0' : '#fff'; const s = (i ? '   ' : '') + t; g.fillText(s, tx, y + h / 2, x + w - tx - size * 0.5); tx += g.measureText(s).width; }); }
+  else lines.forEach(([t, k], i) => { g.font = font(k); g.fillStyle = k === 2 ? '#c9cde0' : '#fff'; g.fillText(t, x + size * 0.7, y + size * 0.45 + lh * (i + 0.5), w - size * 1.4); });
+  g.textAlign = 'center'; return h;
+}
+function infoLines(compact) {
+  const title = G.state === 'menu' || G.state === 'title', course = COURSES[title ? settings.course : G.course], best = (getScores(title ? settings.course : G.course)[0] || { score: 0 }).score;
+  if (title) return [['BOMBER STRIKER', 0], [`モード：${course}`, 1], [`HIGH SCORE ${best} PTS`, 2], [G.state === 'title' ? 'トリガーでスタート ・ A/X：モード切替' : 'メニューから開始', 2]];
+  if (G.state === 'result') return [['FINAL SCORE', 0], [G.rank ? (G.rank === 1 ? 'ハイスコア更新！' : `ランキング ${G.rank} 位`) : 'ランク外', 1], [`${course} ・ HIGH SCORE ${best} PTS`, 2], [G.mode === 'vr' ? 'トリガー：もう一度 ・ B/Y長押し：終了' : 'クリック：もう一度 ・ Escでメニュー', 2]];
+  const left = Math.max(0, THROWS - G.throwN), L = [[`${ORD[Math.max(0, G.idx)]} TARGET`, 0], [G.state === 'countdown' ? 'まもなくスタート' : `残りボール ${'●'.repeat(left)}${'○'.repeat(THROWS - left)}  倒したピン ${G.fallen}/${G.pins.length}`, 1], [`${course} ・ HIGH SCORE ${best} PTS`, 2]];
+  if (!compact) L.push([HINT_A, 2], [HINT_B, 2]); return L;
+}
+function drawMap(g, W, H, center) { // 上から見たピンの配置図。上に「1st」など（PCは左上、VRの壁は中央）
+  g.clearRect(0, 0, W, H); const top = H * 0.2, cx = W / 2, S = W * 0.86, k = S / STAND, cy = top + S / 2 + H * 0.02;
+  if (G.idx >= 0 && G.state !== 'result' && G.state !== 'title' && G.state !== 'menu') ordLabel(g, G.idx, center ? cx : W * 0.08, top * 0.5, top * 0.6, center ? 'center' : 'left');
+  const h = S / 2, c = STAND_CUT * k; g.beginPath(); [[-h + c, -h], [h - c, -h], [h, -h + c], [h, h - c], [h - c, h], [-h + c, h], [-h, h - c], [-h, -h + c]].forEach(([x, y], i) => i ? g.lineTo(cx + x, cy + y) : g.moveTo(cx + x, cy + y)); g.closePath();
+  g.fillStyle = 'rgba(214,138,72,.9)'; g.fill(); g.lineWidth = W * 0.02; g.strokeStyle = '#ffffff'; g.lineJoin = 'miter'; g.stroke();
+  g.fillStyle = 'rgba(90,40,10,.22)'; for (const sp of SPOTS) { g.beginPath(); g.arc(cx + sp.x * k, cy + sp.z * k, W * 0.022, 0, 7); g.fill(); }
+  const pr = W * 0.042, fill = { W: '#ffffff', R: '#e3121e', B: '#1a55e8' }, line = { W: '#8d8d8d', R: '#7a0a0f', B: '#0c2a7a', G: '#9c7420' };
+  for (const o of G.state === 'running' ? G.pins : []) {
+    const sp = o.spot; if (!sp) continue; const x = cx + sp.x * k, y = cy + sp.z * k; // 下側が手前
+    g.beginPath(); g.arc(x, y, pr, 0, 7);
+    if (o.fallen) { g.fillStyle = 'rgba(150,150,150,.55)'; g.fill(); g.lineWidth = W * 0.008; g.strokeStyle = 'rgba(100,100,100,.6)'; g.stroke(); continue; } // 倒れたピンはグレー
+    if (o.type === 'G') { const gr = g.createRadialGradient(x - pr * 0.35, y - pr * 0.35, pr * 0.1, x, y, pr); gr.addColorStop(0, '#fff3b0'); gr.addColorStop(0.45, '#f5c21a'); gr.addColorStop(1, '#a8740c'); g.fillStyle = gr; } else g.fillStyle = fill[o.type];
+    g.fill(); g.lineWidth = W * 0.012; g.strokeStyle = line[o.type]; g.stroke();
+  }
+}
+const hudL = document.getElementById('hudL'), hudR = document.getElementById('hudR'), hudMap = document.getElementById('hudMap');
+function fitCanvas(cv, h) { const d = Math.min(2, devicePixelRatio || 1), w = cv.clientWidth || 200; cv.style.height = (w * h) + 'px'; const W = Math.round(w * d), H = Math.round(w * h * d); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); return [g, W, H]; }
+const TW = 1 / 7.1; // 枠の幅（全体の幅に対する割合）
+function drawHUD() {
+  if (G.mode !== 'desktop' || G.state === 'menu') return;
+  let [g, W] = fitCanvas(hudL, TW * TILE_AR * 1.5 * 1.18 + 0.02); const w = W * TW; drawTiles(g, 3, w * TILE_AR * 0.27, w, w * 0.07);
+  [g, W] = fitCanvas(hudR, 1.05); scoreBox(g, W * 0.15, 0, W * 0.85, G.score); infoPanel(g, 0, W * BOX_AR + W * 0.04, W, infoLines(innerWidth < 700), W * 0.056);
+  [g, W] = fitCanvas(hudMap, MAPH / MAPW); g.scale(W / MAPW, W / MAPW); drawMap(g, MAPW, MAPH, false);
+}
+let lowOnly = false, mapKey = '', tgtKey = '';
+function drawBoards() {
+  const vr = renderer.xr.isPresenting || window.__wallBoards; topB.m.visible = lowB.m.visible = vr; mapBs.forEach(b => b.m.visible = vr); // PCでは壁の表示は消す
+  if (vr) {
+    const C = BW / 2, bw = 646;
+    if (!lowOnly) {
+      const g = topB.g; g.clearRect(0, 0, BW, BH1);
+      scoreBox(g, C - bw / 2, 8, bw, G.state === 'title' ? (getScores(settings.course)[0] || { score: 0 }).score : G.score);
+      infoPanel(g, C - 720, 8 + bw * BOX_AR + 24, 1440, infoLines(true), 40, true);
+      topB.t.needsUpdate = true;
+      const mk = [G.idx, G.state, G.fallen, G.pins.length].join(); if (mk !== mapKey) { mapKey = mk; for (const b of mapBs) { drawMap(b.g, MAPW, MAPH, true); b.t.needsUpdate = true; } }
+    }
+    const q = lowB.g; q.clearRect(0, 0, BW, BH2); const w = 196, gap = 14; drawTiles(q, C - tilesWidth(w, gap) / 2, 44, w, gap); lowB.t.needsUpdate = true;
+  }
+  const tk = G.idx + G.state; if (tk !== tgtKey) { tgtKey = tk; const g = tgtB.g; g.clearRect(0, 0, BW, TGH); const on = G.idx >= 0 && (G.state === 'running'); tgtB.m.visible = on;
+    if (on) { const i = G.idx, txt = `${ORD[i]} TARGET`, col = i === 4 ? '#2f55ff' : i === 1 ? '#f0b400' : SET_COL[i]; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = NUMFONT(150); const fs = Math.min(150, 150 * 1300 / g.measureText(txt).width), f = NUMFONT(fs);
+      g.font = f; g.lineJoin = 'round'; g.fillStyle = g.strokeStyle = 'rgba(20,10,40,.55)'; g.lineWidth = 22; g.strokeText(txt, BW / 2 + 7, TGH / 2 + 9); g.fillText(txt, BW / 2 + 7, TGH / 2 + 9); outlined(g, txt, BW / 2, TGH / 2, f, col, '#ffffff', 22); }
+    tgtB.t.needsUpdate = true; }
+  lowOnly = false; drawHUD();
+}
+const HINT_A = 'マウスで狙う（長押し中も動かせる） ・ 長押しでパワー', HINT_B = '離す瞬間にマウスを左右に払うとカーブ ・ Escでメニュー';
+const HINT = '';
+function hint() { G.dirty = true; }
+
+/* ================= VRコントローラー ================= */
+function makeCtrlModel(hand = 'right') { // Quest 3S の Touch Plus コントローラー風（リングなし・白いボディ）
+  const g = new THREE.Group(), s = hand === 'left' ? -1 : 1, white = std('#eceef2', { roughness: 0.45 }), dark = std('#1d1f26', { roughness: 0.5 }), face = std('#2a2d36', { roughness: 0.35 });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); g.add(m); return m; };
+  add(new THREE.CapsuleGeometry(0.019, 0.075, 6, 14), white, 0, -0.012, 0.035, -0.5, 0, 0, 1, 1, 1.15);            // 握り
+  add(new THREE.SphereGeometry(0.036, 20, 14), white, -0.004 * s, 0.024, -0.012, 0, 0, 0, 1, 0.55, 1.2);           // 頭の部分
+  add(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 24), face, -0.004 * s, 0.043, -0.012, 0.08, 0, 0, 0.95, 1, 1.12); // 上面
+  add(new THREE.CylinderGeometry(0.004, 0.004, 0.012, 10), dark, 0.006 * s, 0.05, -0.022);                          // スティック
+  add(new THREE.CylinderGeometry(0.0095, 0.0095, 0.004, 16), dark, 0.006 * s, 0.057, -0.022);
+  add(new THREE.CylinderGeometry(0.0065, 0.0065, 0.004, 14), white, -0.012 * s, 0.047, -0.006);                      // A / X
+  add(new THREE.CylinderGeometry(0.0065, 0.0065, 0.004, 14), white, -0.018 * s, 0.047, -0.022);                      // B / Y
+  add(new THREE.BoxGeometry(0.016, 0.03, 0.012), dark, 0, 0.004, -0.045, 0.6);                                       // 後ろのトリガー
+  add(new THREE.BoxGeometry(0.006, 0.045, 0.026), dark, 0.019 * s, -0.012, 0.03, -0.5);                              // 側面のグリップ
+  return g;
+}
+const ctrls = [];
+for (let i = 0; i < 2; i++) {
+  const c = renderer.xr.getController(i), gr = renderer.xr.getControllerGrip(i), model = makeCtrlModel(); gr.add(model); rig.add(c, gr);
+  const d = { c, g: gr, model, src: null, hand: null, prev: [], hist: [], bHold: 0, bFired: false };
+  c.addEventListener('connected', e => { d.src = e.data; d.hand = e.data.handedness; gr.remove(d.model); d.model = makeCtrlModel(d.hand); gr.add(d.model); });
+  c.addEventListener('disconnected', () => { if (G.held === d) G.held = null; d.src = null; d.hand = null; });
+  ctrls.push(d);
+}
+const throwCtrl = () => ctrls.find(d => d.src && d.hand === settings.hand) || ctrls.find(d => d.src);
+// 手の動きの記録から、投球の速さ・向き・ひねりを求める
+function readSwing(hist) {
+  if (hist.length < 3) return null;
+  const end = hist[hist.length - 1]; let best = null;
+  for (let j = hist.length - 1; j > 0 && end.t - hist[j].t < 0.11; j--) { // 離す直前0.11秒でいちばん速い瞬間を採用
+    let i = j; while (i > 0 && hist[j].t - hist[i].t < 0.045) i--;
+    const T = hist[j].t - hist[i].t; if (T < 0.008) continue;
+    const vx = (hist[j].x - hist[i].x) / T, vy = (hist[j].y - hist[i].y) / T, vz = (hist[j].z - hist[i].z) / T;
+    if (vz < 0 && (!best || -vz > -best.vz)) best = { vx, vy, vz };
+  }
+  if (!best) return null;
+  // 直近0.2秒の手首の回転のうち、前方向を軸とする成分（＋＝右ひねり）
+  let k = hist.length - 1; while (k > 0 && end.t - hist[k].t < 0.2) k--;
+  _q.copy(end.q).multiply(_q2.copy(hist[k].q).invert()); if (_q.w < 0) _q.set(-_q.x, -_q.y, -_q.z, -_q.w);
+  const s = Math.sqrt(Math.max(1e-9, 1 - _q.w * _q.w)), ang = 2 * Math.acos(Math.min(1, _q.w)), h = Math.hypot(best.vx, best.vz) || 1;
+  best.twist = ang * (_q.x / s * best.vx / h + _q.z / s * best.vz / h);
+  best.speed = Math.hypot(best.vx, best.vz); return best;
+}
+function twistToCurve(a) { const dead = 10 * DEG, m = Math.abs(a); return m < dead ? 0 : Math.sign(a) * Math.min(1, (m - dead) / (50 * DEG) * settings.curve); }
+function heldPos(d, out) { d.g.getWorldPosition(out); out.y -= 0.07; return out; }
+function release(d) {
+  if (G.held !== d) return; G.held = null;
+  const s = readSwing(d.hist); if (!s || s.speed < 0.7) return; // 振らずに離したら投げずに持ち直し
+  heldPos(d, _v); _v.z = Math.min(_v.z, 0.6);
+  const speed = Math.max(VMIN, Math.min(VMAX, 1.5 + s.speed * settings.power));
+  launch(_v.clone(), Math.atan2(s.vx, -s.vz) * 0.85, speed, twistToCurve(s.twist), d.src, Math.max(-1.5, Math.min(1.0, s.vy * 0.35)));
+}
+function handleXR(dt) {
+  const now = performance.now() / 1000;
+  for (const d of ctrls) {
+    const src = d.src; if (!src || !src.gamepad) continue;
+    d.g.updateMatrixWorld(true); d.g.getWorldPosition(_v);
+    d.hist.push({ x: _v.x - rig.position.x, y: _v.y, z: _v.z, t: now, q: d.g.getWorldQuaternion(new THREE.Quaternion()) });
+    while (d.hist.length > 2 && now - d.hist[0].t > 0.35) d.hist.shift();
+    const b = src.gamepad.buttons, p = i => !!(b[i] && b[i].pressed), st = [p(0), p(1), p(4), p(5)], dn = i => st[i] && !d.prev[i];
+    const hold = settings.btn === 'grip' ? st[1] : settings.btn === 'trigger' ? st[0] : st[0] || st[1];
+    if (G.state === 'title' || G.state === 'result') {
+      if (dn(0) || dn(1)) { startGame(); d.wasHold = true; }
+      if (dn(2)) { const ks = Object.keys(COURSES); settings.course = ks[(ks.indexOf(settings.course) + 1) % ks.length]; saveSettings(); syncUI(); G.state = 'title'; G.dirty = true; }
+    }
+    if (d === throwCtrl()) {
+      if (hold && !d.wasHold && canThrow()) { G.held = d; pulse(src, 0.4, 40); }
+      if (!hold && d.wasHold) release(d);
+    }
+    d.wasHold = hold;
+    { const m = d.hand === 'left' && b.slice(6).some(x => x && x.pressed); if (m && !d.menuPrev) exitVR(); d.menuPrev = m; } // 左のメニューボタン：メニュー画面へ戻る
+    if (st[3]) { d.bHold += dt; if (d.bHold > 1 && !d.bFired) { d.bFired = true; exitVR(); } } else { d.bHold = 0; d.bFired = false; }
+    d.prev = st;
+  }
+}
+
+/* ================= PC入力 ================= */
+const mouse = new THREE.Vector2(0, 0), ray = new THREE.Raycaster(), aimPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -BELT_Z), PC_BALL_Z = -0.85;
+function mouseYaw() { camera.updateMatrixWorld(); ray.setFromCamera(mouse, camera); const hit = ray.ray.intersectPlane(aimPlane, _v); return hit ? Math.atan2(hit.x - rig.position.x, -(BELT_Z - PC_BALL_Z)) : 0; }
+const setMouse = e => mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+const cv = renderer.domElement;
+const aimYaw = () => Math.max(-28 * DEG, Math.min(28 * DEG, mouseYaw()));
+const mhist = []; // マウスの動きの記録（離す瞬間の払いでカーブ）
+addEventListener('pointermove', e => { setMouse(e); mhist.push({ x: e.clientX, y: e.clientY, t: performance.now() }); while (mhist.length > 40) mhist.shift(); }); // パワーをためている間も狙いは動かせる
+function flick(e) { // 離す直前0.1秒の横の速さ → カーブ。狙いはその払いの前の位置で決める
+  const now = performance.now(), recent = mhist.filter(q => now - q.t < 260); let old = null; for (const q of recent) if (now - q.t >= 100) old = q;
+  if (!old) old = recent[0] || { x: e.clientX, y: e.clientY, t: now - 100 };
+  const vx = (e.clientX - old.x) / Math.max(0.05, (now - old.t) / 1000), w = Math.max(700, innerWidth);
+  return { curve: Math.abs(vx) < w * 0.15 ? 0 : Math.max(-1, Math.min(1, vx / (w * 1.4))), x: old.x, y: old.y };
+}
+cv.addEventListener('pointerdown', e => {
+  if (G.mode !== 'desktop' || G.state === 'menu' || renderer.xr.isPresenting) return;
+  setMouse(e); initAudio(); if (G.state === 'result') { startGame(); return; }
+  if (canThrow()) Object.assign(G, { charging: true, chargeT: 0, power: 0 });
+});
+addEventListener('pointerup', e => {
+  if (!G.charging) return; G.charging = false; const f = flick(e), pw = G.power; mouse.set(f.x / innerWidth * 2 - 1, -(f.y / innerHeight) * 2 + 1); const yaw = aimYaw(); setMouse(e);
+  if (canThrow()) launch(new THREE.Vector3(rig.position.x, BALL_R, PC_BALL_Z), yaw, VMIN + 1 + (VMAX - VMIN - 2) * pw, f.curve, null, 0, pw); // ゲージに出ている値で投げる
+});
+addEventListener('pointercancel', () => { G.charging = false; });
+addEventListener('keydown', e => { if (e.key === 'Escape' && G.mode === 'desktop' && G.state !== 'menu') toMenu(); });
+function resize() { if (renderer.xr.isPresenting) return; camera.aspect = innerWidth / innerHeight; camera.fov = camera.aspect >= 1.25 ? 31 : Math.min(84, 2 * Math.atan(Math.tan(15.5 * DEG) * 1.25 / camera.aspect) / DEG); camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); }
+addEventListener('resize', () => { resize(); G.dirty = true; }); resize();
+
+/* --- 軌道ガイド（床の上の帯） --- */
+const GN = 48, guideGeo = new THREE.BufferGeometry();
+guideGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(GN * 6), 3)); guideGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(GN * 8), 4));
+{ const ix = []; for (let i = 0; i < GN - 1; i++) { const a = i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } guideGeo.setIndex(ix); }
+const guide = new THREE.Mesh(guideGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })); guide.frustumCulled = false; guide.renderOrder = 3; guide.visible = false; scene.add(guide);
+function drawGuide(yaw, curve, pw) {
+  const len = settings.guide === 'long' ? LANE_L - 1 : 8, ds = len / (GN - 1); let x = rig.position.x, z = PC_BALL_Z, a = yaw;
+  const p = guideGeo.attributes.position, c = guideGeo.attributes.color; _c.setHSL(0.33 - 0.33 * pw, 1, 0.55);
+  for (let i = 0; i < GN; i++) {
+    const w = 0.035, cx = Math.cos(a) * w, cz = Math.sin(a) * w, al = 0.9 * (1 - i / GN);
+    p.setXYZ(i * 2, x - cx, 0.012, z - cz); p.setXYZ(i * 2 + 1, x + cx, 0.012, z + cz);
+    c.setXYZW(i * 2, _c.r, _c.g, _c.b, al); c.setXYZW(i * 2 + 1, _c.r, _c.g, _c.b, al);
+    a += bend(curve, i * ds) * ds; x = Math.max(-HALF + 0.05, Math.min(HALF - 0.05, x + Math.sin(a) * ds)); z -= Math.cos(a) * ds;
+  }
+  p.needsUpdate = c.needsUpdate = true;
+}
+
+/* --- 立ち位置の目印 --- */
+const mark = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.2, 40), new THREE.MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.8, toneMapped: false })); mark.rotation.x = -Math.PI / 2; mark.position.y = 0.008; scene.add(mark);
+
+/* ================= メインループ ================= */
+let last = performance.now(), boardCool = 0, boardTimer = 0, acc = 0, spin = 0;
+const gaugeEl = document.getElementById('gfill'), gaugeBox = document.getElementById('gauge');
+function step(dt) {
+  if (renderer.xr.isPresenting) handleXR(dt);
+  updateGame(dt); updateSlide(dt);
+  acc = Math.min(acc + dt, 0.05); while (acc >= FLOW) { world.step(FLOW); acc -= FLOW; }
+  stand.position.x = standBody.position.x;
+  for (const o of G.pins) { o.mesh.position.copy(o.body.position); o.mesh.quaternion.copy(o.body.quaternion); }
+  let roll = 0; for (const o of balls) { o.mesh.position.copy(o.body.position); o.mesh.quaternion.copy(o.body.quaternion); if (o.onFloor) roll += o.body.velocity.length(); }
+  if (rollGain) rollGain.gain.value += ((settings.sound ? Math.min(2.2, roll * 0.16) : 0) - rollGain.gain.value) * Math.min(1, dt * 12);
+  beltTex.offset.x = (beltTex.offset.x - G.beltV * dt / BELT_P) % 1;
+  updateTiles(dt); updateLEDs(dt); updatePops(dt); updateMsg(dt);
+  // 手元のボール
+  const ready = G.state === 'running' && G.ballState === 'ready', vr = renderer.xr.isPresenting; heldBall.visible = false;
+  if (vr) { const d = G.held || throwCtrl(); ctrls.forEach(c => { c.model.visible = !(ready && c === d); }); if (ready && d) { heldBall.visible = true; heldPos(d, heldBall.position); d.g.getWorldQuaternion(heldBall.quaternion); heldBall.scale.setScalar(G.held ? 1 : 0.8); } }
+  else if (ready || (G.state === 'running' && G.ballState === 'moving')) { heldBall.visible = true; heldBall.scale.setScalar(1); heldBall.position.set(rig.position.x, BALL_R, PC_BALL_Z + (G.charging ? 0.08 * G.power : 0)); heldBall.quaternion.setFromEuler(new THREE.Euler(0.25, -0.3, 0.12)); }
+  mark.visible = G.state === 'running' && (vr ? ready : heldBall.visible); mark.position.set(rig.position.x, 0.008, vr ? -0.3 : PC_BALL_Z); mark.material.opacity = 0.5 + 0.3 * Math.sin(G.time * 7);
+  // ガイドとゲージ
+  guide.visible = !vr && settings.guide !== 'none' && canThrow(); if (guide.visible) drawGuide(aimYaw(), 0, G.charging ? G.power : 0.3);
+  if (G.showPow > 0) G.showPow -= dt; const gp = G.charging ? G.power : G.showPow > 0 ? G.lastPow : 0; gaugeEl.setAttribute('y', 272 - gp * 262); gaugeEl.setAttribute('height', gp * 262);
+  if (!vr) {
+    if (G.state === 'menu') { spin += dt * 0.15; rig.position.x = Math.sin(spin) * 1.6; camera.position.set(0, 1.9, 2.6); camera.lookAt(0, 0.9, -16); }
+    else { camera.position.set(0, 1.6, 3.7 - RIG_Z); camera.lookAt(rig.position.x * 0.84, -0.5, -16); }
+  }
+  boardTimer -= dt; boardCool -= dt; if ((G.dirty && (boardCool <= 0 || !renderer.xr.isPresenting)) || boardTimer <= 0) { drawBoards(); G.dirty = false; boardTimer = 1; boardCool = 0.08; }
+}
+function frame() { const n = performance.now(), dt = Math.min((n - last) / 1000, 1 / 20); last = n; step(dt); renderer.render(scene, camera); }
+renderer.setAnimationLoop(frame);
+
+/* ================= 画面切替・メニュー ================= */
+const $ = id => document.getElementById(id);
+function showGameUI(on) { $('menu').style.display = on ? 'none' : 'block'; const v = on && G.mode === 'desktop' ? 'block' : 'none'; for (const id of ['hudL', 'hudR', 'hudMap', 'gauge', 'back']) $(id).style.display = v; cv.style.cursor = on ? 'crosshair' : ''; }
+function toMenu() { bgmStop(); resetField(); slide.on = false; Object.assign(G, { state: 'menu', mode: 'desktop', ballState: 'hidden', charging: false, held: null, beltV: 0, msg: null, dirty: true }); msgMesh.visible = false; LED.mode = 'rainbow'; showGameUI(false); renderScores(); renderBest(); }
+$('back').addEventListener('click', toMenu);
+$('btnDesk').addEventListener('click', () => { G.mode = 'desktop'; showGameUI(true); startGame(); });
+let session = null;
+async function enterVR() {
+  initAudio();
+  try {
+    session = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] });
+    session.addEventListener('end', () => { session = null; toMenu(); resize(); });
+    await renderer.xr.setSession(session); renderer.xr.setFoveation(1); sun.shadow.mapSize.set(1024, 1024); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
+    G.mode = 'vr'; G.state = 'title'; G.dirty = true; rig.position.x = 0; showGameUI(true);
+  } catch (e) { $('vrStatus').textContent = 'VRを開始できませんでした：' + (e && e.message || e) + '（ページを単独で開くと動くことがあります）'; }
+}
+function exitVR() { if (session) session.end(); }
+$('btnVR').addEventListener('click', enterVR);
+(async () => {
+  let ok = false; try { ok = !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr'); } catch (e) {}
+  $('btnVR').disabled = !ok; $('vrStatus').textContent = ok ? 'VRヘッドセットの準備ができています。' : 'この端末・表示方法ではVRを開始できません。Meta Quest などのブラウザで開くとVRで遊べます。';
+})();
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-selected', x === b)); document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + b.dataset.tab)); });
+const BIND = { pName: 'name', pCourse: 'course', cHand: 'hand', cBtn: 'btn', cPower: 'power', cCurve: 'curve', cGuide: 'guide', cSound: 'sound', cBgm: 'bgm' };
+function syncUI() { for (const [id, k] of Object.entries(BIND)) { const e = $(id); if (e.type === 'checkbox') e.checked = settings[k]; else e.value = settings[k]; } $('cPowerV').textContent = '×' + (+settings.power).toFixed(1); $('cCurveV').textContent = '×' + (+settings.curve).toFixed(1); renderBest(); }
+for (const [id, k] of Object.entries(BIND)) $(id).addEventListener('input', e => { const t = e.target; settings[k] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? +t.value : t.value; saveSettings(); $('cPowerV').textContent = '×' + settings.power.toFixed(1); $('cCurveV').textContent = '×' + settings.curve.toFixed(1); renderBest(); G.dirty = true; if (k === 'bgm' && actx && bgmBus) bgmBus.gain.setTargetAtTime(settings.bgm && BGM.on ? 0.5 : 0, actx.currentTime, 0.1); });
+function renderBest() { const s = getScores(settings.course)[0]; $('pBest').textContent = s ? `このモードのハイスコア：${s.score} PTS（${s.name}）` : 'このモードの記録はまだありません'; }
+function renderScores() {
+  const list = getScores($('sCourse').value), tb = $('sBody'); tb.textContent = '';
+  if (!list.length) { const td = tb.insertRow().insertCell(); td.colSpan = 5; td.className = 'note'; td.textContent = 'まだ記録がありません'; return; }
+  list.forEach((s, i) => { const r = tb.insertRow(); [i + 1, s.name, s.score | 0, s.perfects | 0, s.date || ''].forEach((v, k) => { const td = r.insertCell(); td.textContent = v; if (k === 2 || k === 3) td.className = 'n'; }); });
+}
+$('sCourse').addEventListener('change', renderScores);
+$('sReset').addEventListener('click', () => { const b = $('sReset'); if (b.dataset.c !== '1') { b.dataset.c = '1'; b.textContent = 'もう一度押すと消去します'; setTimeout(() => { b.dataset.c = ''; b.textContent = 'このモードの記録を消す'; }, 3000); return; } lsSet('hs_' + $('sCourse').value, []); b.dataset.c = ''; b.textContent = 'このモードの記録を消す'; renderScores(); renderBest(); G.dirty = true; });
+/* --- 配置エディターとポイント --- */
+const PCOL = { '.': 'transparent', W: '#fbfaf5', R: '#e3121e', B: '#1a55e8', G: '#f5b914' }, PNAME = { W: '白', R: '赤', B: '青', G: '金', '.': '消す' };
+let paint = 'R';
+function renderPalette() { $('palette').innerHTML = Object.keys(PNAME).map(t => `<button class="btn" data-p="${t}" aria-pressed="${t === paint}"><span class="sw" style="background:${PCOL[t]}"></span>${PNAME[t]}</button>`).join(''); }
+function cardInfo(i) { const l = [...custom[i]].filter(c => c !== '.'); $('info' + i).textContent = l.length ? `${l.length}本・最大 ${l.reduce((a, c) => a + (settings.pts[c] | 0), settings.pts.P | 0)} PTS` : 'ピンなし'; }
+function renderEditor() {
+  $('editor').innerHTML = custom.map((l, i) => `<div class="card"><header><b>${ORD[i]} セット</b><span class="note" id="info${i}"></span></header><div class="oct">${[5, 4, 3, 2, 1, 0].map(r => '<div>' + SPOTS.map((s, k) => s.r === r ? `<button class="spot" data-i="${i}" data-k="${k}" aria-label="手前から${r + 1}列目 左から${s.c + 1}番目 ${l[k] === '.' ? 'なし' : PNAME[l[k]]}" style="${l[k] === '.' ? '' : 'background:' + PCOL[l[k]]}"></button>` : '').join('') + '</div>').join('')}</div><div class="row" style="gap:8px"><button class="btn" data-rnd="${i}">ランダム</button><button class="btn" data-clr="${i}">空にする</button></div></div>`).join('');
+  custom.forEach((l, i) => cardInfo(i));
+}
+$('palette').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { paint = b.dataset.p; renderPalette(); } });
+$('editor').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.k) {
+    const i = +d.i, k = +d.k, a = [...custom[i]], v = a[k] === paint ? '.' : paint; a[k] = v; if ($('eMirror').checked) a[mirror(k)] = v; custom[i] = a.join('');
+    for (const q of [k, mirror(k)]) { const el = $('editor').querySelector(`[data-i="${i}"][data-k="${q}"]`); el.style.background = custom[i][q] === '.' ? '' : PCOL[custom[i][q]]; el.setAttribute('aria-label', el.getAttribute('aria-label').replace(/ [^ ]+$/, ' ' + (custom[i][q] === '.' ? 'なし' : PNAME[custom[i][q]]))); }
+    cardInfo(i);
+  } else if (d.rnd) { const i = +d.rnd; custom[i] = makeLayout(i, rnd(...COUNT[i]), true); renderEditor(); }
+  else if (d.clr) { custom[+d.clr] = '.'.repeat(SPOTS.length); renderEditor(); }
+  saveCustom();
+});
+for (const [id, sp] of [['eRndN', false], ['eRndS', true]]) $(id).addEventListener('click', () => { randomCourse(sp).forEach((l, i) => custom[i] = l); saveCustom(); renderEditor(); });
+$('ePlay').addEventListener('click', () => { settings.course = 'custom'; saveSettings(); syncUI(); $('btnDesk').click(); });
+function syncPts() { for (const k in PTS0) $('pt' + k).value = settings.pts[k]; custom.forEach((l, i) => cardInfo(i)); }
+for (const k in PTS0) { $('pt' + k).addEventListener('input', e => { settings.pts[k] = Math.max(0, Math.min(9999, Math.round(+e.target.value) || 0)); saveSettings(); custom.forEach((l, i) => cardInfo(i)); if (k === 'B' || k === 'G') buildPinTex(); }); $('pt' + k).addEventListener('change', syncPts); }
+$('ptReset').addEventListener('click', () => { Object.assign(settings.pts, PTS0); saveSettings(); syncPts(); buildPinTex(); });
+renderPalette(); renderEditor(); syncPts();
+
+LED.mode = 'rainbow'; syncUI(); renderScores();
+if (document.fonts) { document.fonts.load(ANTON(40), '0123456789+').then(() => { G.dirty = true; for (const k in popTexCache) delete popTexCache[k]; }).catch(() => {}); document.fonts.load(KRUNG(40), '0123456789PTS').then(() => G.dirty = true).catch(() => {}); }
+
+// テスト用フック
+window.__game = { G, world, drawBoards, randomCourse, pinCounts, SPOTS, mirror, UPQ: q => 1 - 2 * (q.x * q.x + q.z * q.z), THREE, settings, LED, balls, rig, camera, renderer, scene, step, startGame, launch, canThrow, wakePin, standBody, readSwing, twistToCurve, ctrls, stop: () => renderer.setAnimationLoop(null), play: () => { last = performance.now(); renderer.setAnimationLoop(frame); }, draw: () => renderer.render(scene, camera) };
+</script>
+</body>
+</html>
